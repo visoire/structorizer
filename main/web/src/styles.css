@@ -759,6 +759,9 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
   .diagram-scroll { padding: 14px; }
   .menubar-narrow .tool-label { display: none; }
   .toolbar .tool-group.push { display: none; }
+  /* Slide Over: one scrolling row of buttons, so that variables and console stay visible */
+  .exec-controls { flex-wrap: nowrap; overflow-x: auto; }
+  .exec-controls > * { flex: none; }
   /* phones: dialogs become a bottom sheet over the full width */
   .modal-backdrop { align-items: flex-end; padding: max(8px, env(safe-area-inset-top)) 0 0; }
   .modal { max-width: none; border-radius: var(--r-dialog) var(--r-dialog) 0 0; }

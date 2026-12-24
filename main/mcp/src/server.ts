@@ -380,10 +380,10 @@ export function createStructorizerMcpServer(ws: Workspace, importers: readonly S
       } catch (e) { return fail(e); }
     });
 
-    server.registerTool('import-code', toolCfg('import-code', {
+    // no tool without a use: it appears with the first importer
+    if (importers.length) server.registerTool('import-code', toolCfg('import-code', {
       title: 'Import source code',
-      description: `Converts source code into diagrams (.nsd) and saves them: one per program, subroutine and includable. ${importers.length
-        ? `Languages: ${importers.map((i) => `${i.id} (${i.extensions.map((e) => '.' + e).join(', ')})`).join('; ')}.` : 'No importer is available in this build.'}`,
+      description: `Converts source code into diagrams (.nsd) and saves them: one per program, subroutine and includable. Languages: ${importers.map((i) => `${i.id} (${i.extensions.map((e) => '.' + e).join(', ')})`).join('; ')}.`,
       inputSchema: {
         language: z.string().describe('importer id, language name or file extension, e.g. "pas"'),
         source: z.string().describe('the source code'),
