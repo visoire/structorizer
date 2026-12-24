@@ -8,6 +8,7 @@ import {
 import { getSeq, isInside, sameRef, slotsOf } from '../core/model/tree';
 import { mapSeq, replaceElement } from '../core/model/ops';
 import { newId } from '../core/model/ids';
+import { outsource, type OutsourceOptions } from '../core/lang/outsource';
 
 /** An open diagram that is not the active one (Arranger index). */
 export interface DocSlot {
@@ -23,7 +24,7 @@ export interface DocSlot {
 }
 
 export type DialogName = 'prefs' | 'find' | 'about' | 'keys' | 'pngMulti' | 'install' | 'breakTrigger' | 'files' | 'analyser'
-  | 'exportOptions' | 'printPreview' | 'outsource' | 'breakLines' | 'translator' | null;
+  | 'exportOptions' | 'printPreview' | 'outsource' | 'breakLines' | 'translator' | 'editSub' | null;
 export type ViewMode = 'editor' | 'arranger';
 
 export type Selection =
@@ -121,7 +122,12 @@ interface State {
   // more desktop functions
   clearDiagram: () => void;
   transmute: () => boolean;
-  outsource: () => boolean;
+  /** Moves the selected elements into a subroutine; without options with a free name and all proposed variables. */
+  outsource: (o?: OutsourceOptions) => boolean;
+  /** A name `sub1`, `sub2` ... that no open diagram has. */
+  freeSubName: () => string;
+  /** Adds a diagram behind the active one, in the arrangement group of the active diagram. */
+  addToGroup: (d: Diagram) => void;
   setDialog: (d: DialogName) => void;
   openContextMenu: (pos: { x: number; y: number } | null) => void;
   openQuickDish: (pos: { x: number; y: number } | null) => void;
@@ -716,33 +722,34 @@ export const useStore = create<State>((set, get) => ({
     return true;
   },
 
+  freeSubName: () => {
+    const used = new Set(get().allDocs().map((x) => (x.diagram.text[0] ?? '').split('(')[0].trim()));
+    let n = 1;
+    while (used.has(`sub${n}`)) n++;
+    return `sub${n}`;
+  },
+
+  addToGroup: (d) => {
+    const s = get();
+    const id = newId();
+    // compared with an empty version it counts as unsaved, so closing it asks first
+    set({ docs: [...s.docs, { id, diagram: d, savedDiagram: { ...d, children: [] }, fileName: null, past: [], future: [] }] });
+    if (s.groups[s.activeId]) get().setDocGroup(id, s.groups[s.activeId]);
+  },
+
   /** Desktop "Outsource": move the selected element(s) into a new subroutine and call it. */
-  outsource: () => {
+  outsource: (o) => {
     const { diagram, selection } = get();
     const ids = selectedIds(selection);
     if (ids.length === 0) return false;
-    const first = findById(diagram, ids[0]);
-    const last = findById(diagram, ids[ids.length - 1]);
-    if (!first || !last || !sameRef(first.parentSeq, last.parentSeq)) return false;
-    const els = ids.map((id) => findById(diagram, id)?.el).filter((e): e is Element => !!e);
-    if (els.length === 0) return false;
-    const used = new Set<string>();
-    get().allDocs().forEach((x) => used.add((x.diagram.text[0] ?? '').split('(')[0].trim()));
-    let n = 1;
-    while (used.has(`sub${n}`)) n++;
-    const name = `sub${n}`;
-    const call = createElement('call', [`${name}()`]);
-    const sub = { ...createDiagram('sub'), text: [`${name}()`], children: els.map(cloneWithNewIds) };
-    const lo = Math.min(first.index, last.index);
-    const hi = Math.max(first.index, last.index);
-    const replaced = mapSeq(diagram, first.parentSeq, (seq) => [...seq.slice(0, lo), call, ...seq.slice(hi + 1)]);
-    get().commit(replaced, { t: 'el', id: call.id });
-    // the new subroutine opens next to the current diagram, which stays active
-    const s = get();
-    const subId = newId();
-    set({ docs: [...s.docs, { id: subId, diagram: sub, savedDiagram: null, fileName: null, past: [], future: [] }] });
-    // the subroutine joins the group of its caller (desktop: same arrangement)
-    if (s.groups[s.activeId]) get().setDocGroup(subId, s.groups[s.activeId]);
+    const r = outsource(diagram, ids, get().allDocs().map((x) => x.diagram), o ?? { name: get().freeSubName() });
+    if (!r) return false;
+    get().commit(r.diagram, { t: 'el', id: r.callId });
+    // the new diagrams open next to the current one, which stays active
+    get().addToGroup(r.sub);
+    const inc = r.includable;
+    if (inc && !get().docs.some((x) => x.diagram.id === inc.id)) get().addToGroup(inc);
+    else if (inc) set((s) => ({ docs: s.docs.map((x) => (x.diagram.id === inc.id ? { ...x, diagram: inc, past: [...x.past, x.diagram], future: [] } : x)) }));
     return true;
   },
 

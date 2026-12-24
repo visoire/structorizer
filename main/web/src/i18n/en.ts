@@ -163,6 +163,19 @@ export const en = {
   // --- import (web.12) ---
 
   // --- editor and view (web.12) ---
+  editSub: 'Edit subroutine ...', editSubHint: 'Choose the diagram to open.', editSubMissing: 'This diagram is not open. It can be created with this header:',
+  editSubOpen: 'Open', editSubCreate: 'Create', editSubNone: 'The selection calls no subroutine and includes no diagram.',
+  outsourceDialog: 'Outsource ...', outsourceName: 'Name of the subroutine', outsourceParams: 'Parameters', outsourceResults: 'Results',
+  outsourceNoVars: 'none', outsourceHeader: 'Header', outsourceIncl: 'Name of the included diagram for the shared types',
+  outsourceInclHint: 'Both diagrams need these type definitions, so they move into an included diagram:',
+  outsourceJumps: 'These jumps would leave the new subroutine and change the behaviour:', outsourceAnyway: 'Outsource anyway',
+  outsourceRange: 'Select neighbouring elements to outsource them.',
+  nameInvalid: 'Please enter a valid name (letters, digits and _).', nameTaken: 'This name is already in use.',
+  hideDeclarations: 'Hide declarations?', din: 'DIN 66261?',
+  breakLines: '(Re-)break text lines ...', breakLinesMax: 'Maximum line length (0 = no limit)', breakLinesLongest: 'Longest line at present',
+  breakLinesSel: 'Selected elements', breakLinesAll: 'Whole diagram', breakLinesDeep: 'Include nested elements',
+  breakLinesKeep: 'Preserve existing breaks', breakLinesHint: 'Broken lines end with a backslash and count as one line. The lines of CASE elements are never broken.',
+  breakLinesNone: 'No line had to be changed.',
 
   // --- arranger (web.12) ---
 

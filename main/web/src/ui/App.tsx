@@ -181,6 +181,7 @@ export function App() {
       else if (ctrl && e.shiftKey && lower === 'x') actions.exportCode();
       else if (ctrl && e.shiftKey && lower === 'a') actions.toggleArrangerBoard();
       else if (ctrl && k === 'F11') actions.outsource();
+      else if (ctrl && k === 'Enter') actions.editSub();
       else if (ctrl && e.shiftKey && lower === 'r') actions.turtleizer();
       else if (ctrl && lower === 'r') actions.executor();
       else if (ctrl && e.altKey && (lower === 'b' || e.code === 'KeyB')) actions.breakTrigger();

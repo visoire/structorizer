@@ -24,6 +24,9 @@ export interface Prefs {
   cOperators: boolean;
   switchTextComments: boolean;
   commentsPlusText: boolean;
+  hideDeclarations: boolean;
+  /** FOR loops without the closing bar, as in DIN 66261. */
+  din: boolean;
   analyserWarnings: boolean;
   /** Analyser checks that differ from their default (code -> on/off). */
   analyserChecks: Record<string, boolean>;
@@ -75,6 +78,8 @@ export const DEFAULT_PREFS: Prefs = {
   cOperators: false,
   switchTextComments: false,
   commentsPlusText: false,
+  hideDeclarations: false,
+  din: true,
   analyserWarnings: true,
   analyserChecks: {},
   analyserMarks: true,

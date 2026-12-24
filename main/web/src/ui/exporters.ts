@@ -27,6 +27,8 @@ export function viewLayoutOptions(): LayoutOptions {
     cOperators: p.cOperators,
     highlight: p.highlightVars,
     showComments: p.showComments,
+    hideDeclarations: p.hideDeclarations,
+    din: p.din,
     textMode: p.switchTextComments ? 'comments' : p.commentsPlusText ? 'both' : 'text',
   };
 }
