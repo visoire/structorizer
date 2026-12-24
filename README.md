@@ -29,7 +29,7 @@ Version **3.32-35** (web build `3.32.35-web.12`) · **[Live Web App (GitHub Page
 
 | | Web version | Single-file version |
 |---|---|---|
-| What | `index.html` + `assets/` + documentation page with the user guide | one self-contained `index.html` (about 530 KB) |
+| What | `index.html` + `assets/` + documentation page with the user guide | one self-contained `index.html` (about 920 KB) |
 | For | web servers (school server, XAMPP, GitHub Pages, Nextcloud) | upload anywhere, USB stick, course pages, e-mail |
 | Download | `structorizer-web-<version>.zip` | `structorizer-<version>.html` or `structorizer-single-<version>.zip` |
 
