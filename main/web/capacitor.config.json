@@ -2,7 +2,6 @@
   "appId": "io.github.visoire.structorizer",
   "appName": "Structorizer",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "server": {
     "iosScheme": "capacitor",
     "androidScheme": "https"

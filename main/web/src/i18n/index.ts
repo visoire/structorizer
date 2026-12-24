@@ -3,6 +3,7 @@
 // all 12 additional Structorizer Desktop languages load lazily as separate chunks.
 import { useEffect, useSyncExternalStore } from 'react';
 import { en, type Dict } from './en';
+import { cleanTexts, isLangCode, type Texts } from './translation';
 
 export type Lang =
   | 'en'
@@ -70,6 +71,57 @@ const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 const snapshot = () => version;
 
+// ------------------------------------------------------------------ own translations (File > Translator)
+
+const EDITS_KEY = 'structorizer-web:translation';
+
+export interface TranslationEdits {
+  /** Show the own texts in the running program. */
+  on: boolean;
+  /** Changed texts per language code. A code outside LANGS is a new language with its `name`. */
+  sets: Record<string, { name?: string; texts: Texts }>;
+  /** The new language that is shown in place of English. */
+  newLang?: string;
+}
+
+function loadEdits(): TranslationEdits {
+  const out: TranslationEdits = { on: false, sets: {} };
+  try {
+    const raw = JSON.parse(localStorage.getItem(EDITS_KEY) ?? 'null') as { on?: unknown; newLang?: unknown; sets?: Record<string, { name?: unknown; texts?: unknown }> } | null;
+    out.on = raw?.on === true;
+    for (const [lang, set] of Object.entries(raw?.sets ?? {})) {
+      if (!isLangCode(lang)) continue;
+      out.sets[lang] = { ...(typeof set?.name === 'string' ? { name: set.name } : {}), texts: cleanTexts(set?.texts).texts };
+    }
+    if (typeof raw?.newLang === 'string' && out.sets[raw.newLang]) out.newLang = raw.newLang;
+  } catch { /* storage blocked or content damaged: no own texts */ }
+  return out;
+}
+
+let edits = loadEdits();
+
+export const translationEdits = (): TranslationEdits => edits;
+
+/** Stores the own texts; false if the browser storage is full or blocked (they then last until reload). */
+export function setTranslationEdits(next: TranslationEdits): boolean {
+  edits = next;
+  version++;
+  listeners.forEach((fn) => fn());
+  try {
+    localStorage.setItem(EDITS_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Language whose own texts are shown for `lang`: a new language takes the place of English. */
+export function liveEditLang(lang: Lang): string | null {
+  if (!edits.on) return null;
+  const own = (lang === 'en' && edits.newLang) || lang;
+  return edits.sets[own] ? own : null;
+}
+
 export function normalizeLang(raw: unknown): Lang {
   if (typeof raw !== 'string') return DEFAULT_LANG;
   const s = raw.trim().toLowerCase().replace(/_/g, '-');
@@ -118,7 +170,8 @@ export function ensureLocale(lang: Lang): Promise<Dict> {
 export function translator(lang: Lang): T {
   const key = normalizeLang(lang);
   const d = cache[key] ?? en;
-  return (k: TKey) => d[k] ?? en[k] ?? k;
+  const own = edits.on ? edits.sets[liveEditLang(key) ?? '']?.texts : undefined;
+  return (k: TKey) => own?.[k] ?? d[k] ?? en[k] ?? k;
 }
 
 export function useTranslator(lang: Lang): T {

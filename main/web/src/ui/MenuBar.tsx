@@ -91,6 +91,7 @@ export function useMenus(): Menu[] {
         SEP,
         { label: t('attributes'), shortcut: 'Alt+Enter', action: actions.attributes },
         { label: t('print'), shortcut: 'Ctrl+P', action: actions.print },
+        { label: t('translator'), action: () => s.setDialog('translator') },
         SEP,
         { label: t('clear'), action: actions.clear, disabled: s.diagram.children.length === 0 },
         { label: t('closeDiagram'), action: () => actions.closeDiagram() },

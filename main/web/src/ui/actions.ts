@@ -13,6 +13,7 @@ import {
   copyPngToClipboard, exportArrFile, exportArrzFile, exportCode, exportEmf, exportPdf, exportPng, exportPngMulti, exportSvg, moveSaveHandle,
   pickFile, printDiagram, readArrFile, readArrzFile, readFile, saveDiagram, savePrefsFile, type RecentFile,
 } from './exporters';
+import { adoptNativeFile } from './nativeBridge';
 
 declare const __SINGLE_FILE__: boolean;
 const IS_SINGLE = typeof __SINGLE_FILE__ === 'boolean' && __SINGLE_FILE__;
@@ -101,6 +102,7 @@ export const actions = {
         }
         const { diagram, warnings } = await readFile(file);
         st().openDoc(diagram, file.name);
+        adoptNativeFile(keyOf(st().activeId), file);
         st().requestFit();
         if (warnings.length) notify(`${t()('loadedWithWarnings')}: ${warnings.slice(0, 3).join(' ')}`);
       }).catch(() => notify(t()('openFailed'), 'error'));

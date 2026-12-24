@@ -5,6 +5,7 @@ main/web/dist-single/
 release/
 main/web/tests/out/
 main/mcp/dist/
+main/web/ios/
 
 # Structorizer User Guide PDF belongs to the desktop project (see README)
 main/web/public/docs/*.pdf
