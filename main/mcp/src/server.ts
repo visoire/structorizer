@@ -6,13 +6,17 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { createExecState, executeDiagram } from '../../web/src/core/exec/executor';
+import { MemoryFs } from '../../web/src/core/exec/files';
 import { generateCode, LANGUAGES, type LangId } from '../../web/src/core/gen/generators';
+import { IMPORTERS, type SourceImporter } from '../../web/src/core/import';
 import { formatArr, readArrz, writeArrz } from '../../web/src/core/io/arranger';
+import { suggestFileName } from '../../web/src/core/io/writeNsd';
 import { analyseDiagram, diagramVariables, parseSignature } from '../../web/src/core/lang';
 import { createLayoutEngine } from '../../web/src/core/layout';
 import { walk, type Diagram, type DiagramType, type Element } from '../../web/src/core/model';
 import { sceneToEmf } from '../../web/src/core/render/emf';
 import { sceneToSvg } from '../../web/src/core/render/svg';
+import { findImporter } from './batch';
 import {
   approxMeasure, buildDiagram, buildElement, elementAt, findInDiagram, insertAt, KINDS,
   loadWorkspacePool, moveTo, normalizeColor, outline, pathMap, removeById, replaceInDiagram,
@@ -123,7 +127,7 @@ function applyBatchOp(d: Diagram, op: z.infer<typeof batchOpSchema>): Diagram {
   }
 }
 
-export function createStructorizerMcpServer(ws: Workspace): McpServer {
+export function createStructorizerMcpServer(ws: Workspace, importers: readonly SourceImporter[] = IMPORTERS): McpServer {
   const server = new McpServer({ name: 'structorizer', title: 'Structorizer', version: VERSION });
   const catalog: { name: string; title: string; readOnly: boolean; description: string }[] = [];
   const toolCfg = <C extends { title: string; description: string; inputSchema: z.ZodRawShape; annotations: ReturnType<typeof ro> }>(
@@ -148,6 +152,7 @@ export function createStructorizerMcpServer(ws: Workspace): McpServer {
       tools,
       elementKinds: KINDS,
       codeLanguages: LANGUAGES,
+      importLanguages: importers.map(({ id, name, extensions }) => ({ id, name, extensions })),
     }, null, 1));
   });
 
@@ -255,25 +260,30 @@ export function createStructorizerMcpServer(ws: Workspace): McpServer {
 
   server.registerTool('execute-diagram', toolCfg('execute-diagram', {
     title: 'Execute diagram',
-    description: 'Executes a Structorizer diagram headlessly with the step interpreter and Turtleizer, resolving workspace subroutines and includables automatically.',
+    description: 'Executes a Structorizer diagram headlessly with the step interpreter and Turtleizer, resolving workspace subroutines and includables automatically. ' +
+      'The file routines (fileOpen, fileCreate, fileWriteLine ...) work on virtual files only: pass input files in "files", files written by the run come back in "files".',
     inputSchema: {
       path: z.string(),
       inputs: z.array(z.union([z.string(), z.number(), z.boolean()])).optional().describe('values fed to INPUT statements in order'),
       args: z.array(z.any()).optional().describe('arguments passed when executing a subroutine diagram'),
       maxSteps: z.number().int().min(1).max(200000).optional().describe('step limit, default 20000'),
+      files: z.record(z.string(), z.string()).optional().describe('virtual text files for fileOpen() etc.: name -> content'),
     },
     annotations: ro('Execute diagram'),
-  }), async ({ path, inputs, args, maxSteps }) => {
+  }), async ({ path, inputs, args, maxSteps, files }) => {
     try {
       const d = await ws.load(path);
       const pool = [d, ...(await loadWorkspacePool(ws, path))];
       const state = createExecState();
+      const vfs = new MemoryFs(files);
+      const before = new Map(vfs.files);
       const gen = executeDiagram(d, {
         state,
         pool,
         inputs: (inputs ?? []).map(String),
         args: args ?? [],
         maxSteps: maxSteps ?? 20000,
+        fs: vfs,
       });
       let step = gen.next();
       while (!step.done) step = gen.next();
@@ -286,6 +296,7 @@ export function createStructorizerMcpServer(ws: Workspace): McpServer {
         variables,
         coveredElements: res.covered.size,
         turtleSegments: res.turtle.segments.length,
+        files: Object.fromEntries([...vfs.files].filter(([name, content]) => before.get(name) !== content)),
       }, null, 1));
     } catch (e) { return fail(e); }
   });
@@ -366,6 +377,39 @@ export function createStructorizerMcpServer(ws: Workspace): McpServer {
         const d = buildDiagram((type ?? 'program') as DiagramType, name, comment, elements as ElementInput[], { framed, includes, author, license });
         await ws.save(path, d);
         return text(`Created ${path}\n\n${outline(d)}`);
+      } catch (e) { return fail(e); }
+    });
+
+    server.registerTool('import-code', toolCfg('import-code', {
+      title: 'Import source code',
+      description: `Converts source code into diagrams (.nsd) and saves them: one per program, subroutine and includable. ${importers.length
+        ? `Languages: ${importers.map((i) => `${i.id} (${i.extensions.map((e) => '.' + e).join(', ')})`).join('; ')}.` : 'No importer is available in this build.'}`,
+      inputSchema: {
+        language: z.string().describe('importer id, language name or file extension, e.g. "pas"'),
+        source: z.string().describe('the source code'),
+        dir: z.string().optional().describe('folder for the diagrams relative to the root, default "."'),
+        overwrite: z.boolean().optional().describe('replace existing files'),
+      },
+      annotations: rw('Import source code'),
+    }), async ({ language, source, dir, overwrite }) => {
+      try {
+        const importer = findImporter(language.replace(/^\./, ''), importers);
+        if (!importer) throw new Error(`No importer for "${language}". Available: ${importers.map((i) => i.id).join(', ') || 'none'}`);
+        const { diagrams, warnings } = importer.parse(source, { fileName: `source.${importer.extensions[0]}` });
+        if (!diagrams.length) throw new Error('The source contains no program or routine');
+        const folder = (dir ?? '.').replace(/\/+$/, '');
+        const names = new Set<string>();
+        for (const d of diagrams) {
+          const stem = suggestFileName(d).slice(0, -'.nsd'.length);
+          let name = `${stem}.nsd`;
+          for (let n = 2; names.has(name); n++) name = `${stem}_${n}.nsd`;
+          names.add(name);
+        }
+        const paths = [...names].map((n) => (folder === '.' ? n : `${folder}/${n}`));
+        // check all names first: either every diagram is saved or none
+        if (!overwrite) for (const p of paths) if (await ws.exists(p)) throw new Error(`${p} exists; pass overwrite: true to replace it`);
+        for (const [i, p] of paths.entries()) await ws.save(p, diagrams[i]);
+        return text(JSON.stringify({ importer: importer.id, saved: paths, warnings }, null, 1) + '\n\n' + diagrams.map(outline).join('\n\n'));
       } catch (e) { return fail(e); }
     });
 
