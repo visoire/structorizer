@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LANGUAGES, type LangId } from '../core/gen/generators';
 import { findById, KEYWORD_KEYS, updateElement, walk, type Element, type Keywords } from '../core/model';
 import { LANGS, useTranslator, type Lang, type TKey } from '../i18n';
@@ -13,6 +13,9 @@ import { InstallDialog } from './InstallTip';
 import { INSERT_KEYS, useMenus } from './MenuBar';
 import { AnalyserDialog, BreakTriggerDialog, FilesDialog } from './ToolDialogs';
 import { FONT_IDS, fontStack, type FontId } from './fonts';
+
+// loaded on demand: hardly anybody needs it
+const TranslatorDialog = lazy(() => import('./TranslatorDialog'));
 
 const REPO_URL = 'https://github.com/visoire/Structorizer';
 
@@ -354,6 +357,7 @@ export function Dialogs() {
     case 'breakTrigger': return <BreakTriggerDialog />;
     case 'analyser': return <AnalyserDialog />;
     case 'files': return <FilesDialog />;
+    case 'translator': return <Suspense fallback={null}><TranslatorDialog /></Suspense>;
     default: return null;
   }
 }

@@ -64,6 +64,10 @@ export class Workspace {
     await fs.writeFile(abs, data);
   }
 
+  async exists(p: string): Promise<boolean> {
+    return fs.access(this.resolve(p)).then(() => true, () => false);
+  }
+
   async readBytes(p: string): Promise<Uint8Array> {
     const buf = await fs.readFile(this.resolve(p));
     return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);

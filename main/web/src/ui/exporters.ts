@@ -11,6 +11,7 @@ import { buildPdf } from '../core/render/pdf';
 import type { Diagram } from '../core/model';
 import { usePrefs } from '../store/prefsStore';
 import { applyDiagramFont } from './fonts';
+import { hasNativeSave, nativeSave } from './nativeBridge';
 
 declare const __APP_VERSION__: string;
 export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -49,6 +50,7 @@ function monochrome(scene: Scene): Scene {
 const base = (d: Diagram) => suggestFileName(d).replace(/\.nsd$/, '');
 
 export function downloadBlob(blob: Blob, name: string): void {
+  if (hasNativeSave()) { void nativeSave(blob, name).catch((e) => console.error(e)); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -74,6 +76,11 @@ const nsdTypes = [{ description: 'Structorizer diagram', accept: { 'application/
 export async function saveDiagram(d: Diagram, key: object, saveAs: boolean): Promise<string | null> {
   const stamped = { ...d, meta: { ...d.meta, changed: new Date().toISOString().slice(0, 10) } };
   const xml = writeNsd(stamped, APP_VERSION);
+  if (hasNativeSave()) {
+    const saved = await nativeSave(new Blob([xml], { type: 'application/xml' }), suggestFileName(d), key, saveAs);
+    if (saved) addRecent(saved.name, xml);
+    return saved?.name ?? null;
+  }
   const w = window as PickerWindow;
   if (w.showSaveFilePicker) {
     try {

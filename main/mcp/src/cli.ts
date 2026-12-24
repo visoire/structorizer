@@ -7,6 +7,8 @@
 //   structorizer-cli validate <file.nsd>
 //   structorizer-cli find <query> [--dir <dir>]
 //   structorizer-cli export <file.nsd> --format svg|emf [--out <file>]
+//   structorizer-cli export -x <lang> [options] <files>     batch code export, see batch.ts
+//   structorizer-cli parse [importer] [options] <files>     batch code import, see batch.ts
 import path from 'node:path';
 import { executeDiagram } from '../../web/src/core/exec/executor';
 import { generateCode, LANGUAGES, type LangId } from '../../web/src/core/gen/generators';
@@ -18,6 +20,7 @@ import { sceneToSvg } from '../../web/src/core/render/svg';
 import {
   approxMeasure, findInDiagram, loadWorkspacePool, outline, validateDiagram, VERSION, Workspace,
 } from './diagrams';
+import { exportUsage, parseUsage, runExport, runParse } from './batch';
 import { runMcpServer } from './server';
 
 function arg(name: string): string | undefined {
@@ -27,6 +30,14 @@ function arg(name: string): string | undefined {
 
 async function main() {
   const [cmd, file] = process.argv.slice(2);
+  const rest = process.argv.slice(3);
+  // the batch modes take the desktop command line as well: "-x java sort.nsd", "-p sort.pas"
+  if (cmd === '-x' || cmd === '--export') { process.exitCode = await runExport(process.argv.slice(2)); return; }
+  if (cmd === 'export' && !rest.includes('--format') && (!file || rest.some((a) => /^(-x|--export(=.*)?|-h|--help)$/.test(a)))) {
+    process.exitCode = await runExport(rest);
+    return;
+  }
+  if (cmd === '-p' || cmd === '--parse' || cmd === 'parse') { process.exitCode = await runParse(rest); return; }
   const root = path.resolve(arg('--root') ?? process.cwd());
   const ws = new Workspace(root, process.argv.includes('--read-only'));
   switch (cmd) {
@@ -112,17 +123,33 @@ async function main() {
     case 'version':
       process.stdout.write(`structorizer-cli ${VERSION}\n`);
       return;
-    default: {
-      const langs = LANGUAGES.map((l) => l.id).join('|');
-      process.stdout.write(
-        `Usage: structorizer-cli mcp [--root <dir>] [--read-only] [--http <port>]\n` +
-        `       structorizer-cli code <file.nsd> --lang <${langs}> [--root <dir>]\n` +
-        `       structorizer-cli outline|info|validate|analyse|run <file.nsd> [--root <dir>]\n` +
-        `       structorizer-cli find <query> [--dir <dir>] [--root <dir>]\n` +
-        `       structorizer-cli export <file.nsd> --format <svg|emf> [--out <file>] [--root <dir>]\n`,
-      );
-    }
+    case 'help':
+    case '-h':
+    case '--help':
+      usage();
+      process.stdout.write(`\n${exportUsage()}\n${parseUsage()}`);
+      return;
+    case undefined:
+      usage();
+      return;
+    default:
+      usage();
+      throw new Error(`Unknown command ${cmd}`);
   }
+}
+
+function usage() {
+  const langs = LANGUAGES.map((l) => l.id).join('|');
+  process.stdout.write(
+    `Usage: structorizer-cli mcp [--root <dir>] [--read-only] [--http <port>]\n` +
+    `       structorizer-cli code <file.nsd> --lang <${langs}> [--root <dir>]\n` +
+    `       structorizer-cli outline|info|validate|analyse|run <file.nsd> [--root <dir>]\n` +
+    `       structorizer-cli find <query> [--dir <dir>] [--root <dir>]\n` +
+    `       structorizer-cli export <file.nsd> --format <svg|emf> [--out <file>] [--root <dir>]\n` +
+    `       structorizer-cli export -x <language> [options] <file.nsd|file.arr|file.arrz>...\n` +
+    `       structorizer-cli parse [importer] [options] <source file>...\n` +
+    `Details: structorizer-cli export --help, structorizer-cli parse --help, structorizer-cli --help\n`,
+  );
 }
 
 main().catch((e) => {
