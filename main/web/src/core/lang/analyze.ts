@@ -2,7 +2,7 @@
 // Statement and header analysis on top of the tokenizer (used by code export and highlighting).
 import type { Diagram, Element, For, Keywords } from '../model/types';
 import { walk } from '../model/tree';
-import { indexTop, join, nonWs, splitTop, stripKeywords, stripParens, tokenize, trimToks, type Tok } from './lexer';
+import { indexTop, join, joinContinuedLines, nonWs, splitTop, stripKeywords, stripParens, tokenize, trimToks, type Tok } from './lexer';
 
 export type BaseType = 'int' | 'double' | 'string' | 'char' | 'bool' | 'unknown';
 /** `name`: the declared name of a type that is no built-in one, e.g. a record type `Date`. */
@@ -139,7 +139,7 @@ export function classifyLine(raw: string, k: Keywords): Stmt {
 
 /** Jump element text (empty means leave). */
 export function classifyJump(el: Element, k: Keywords): Stmt {
-  const line = el.text.join(' ').trim();
+  const line = joinContinuedLines(el.text).join(' ').trim();
   if (line === '') return { t: 'leave', levels: 1 };
   const s = classifyLine(line, k);
   return s.t === 'call' ? { t: 'leave', levels: 1 } : s;
@@ -148,14 +148,14 @@ export function classifyJump(el: Element, k: Keywords): Stmt {
 // ------------------------------------------------------------------ control structures
 
 export function conditionOf(line: string[], pre: string, post: string, k: Keywords): string {
-  const text = line.map((l) => l.replace(/\\$/, '')).join(' ').trim();
+  const text = line.map((l) => l.replace(/\\\s*$/, '')).join(' ').trim();
   return join(stripParens(tokenize(stripKeywords(text, pre, post, k.ignoreCase)))) || 'true';
 }
 
 export interface ForInfo { style: 'COUNTER' | 'TRAVERSAL' | 'FREETEXT'; var: string; start: string; end: string; step: number; list: string; raw: string }
 
 export function forInfo(el: For, k: Keywords): ForInfo {
-  const raw = el.text.join(' ').trim();
+  const raw = joinContinuedLines(el.text).join(' ').trim();
   const info: ForInfo = { style: el.style, var: el.counterVar ?? '', start: el.startValue ?? '', end: el.endValue ?? '', step: el.stepConst ?? 1, list: '', raw };
   // traversal: foreach v in list
   if (el.style === 'TRAVERSAL' || startsWithKw(raw, k.preForIn, k) && !startsWithKw(raw, k.preFor, k) || (k.preForIn === k.preFor && new RegExp(`\\s${escapeRe(k.postForIn)}\\s`, k.ignoreCase ? 'i' : '').test(raw) && !raw.includes('<-'))) {
@@ -256,7 +256,7 @@ export function resultVariable(d: Diagram, fnName: string): string | null {
   let found: string | null = null;
   walk(d, (el) => {
     if (found || (el.kind !== 'instruction' && el.kind !== 'call')) return;
-    for (const l of el.text) {
+    for (const l of joinContinuedLines(el.text)) {
       const s = classifyLine(l, d.keywords);
       if (s.t === 'assign' && (s.target === fnName || RESULT_NAMES.includes(s.target))) { found = s.target; return; }
     }
@@ -284,7 +284,7 @@ export function diagramVariables(d: Diagram): Set<string> {
     if (el.kind === 'for') { const v = forInfo(el, d.keywords).var; if (v) vars.add(v); return; }
     if (el.kind === 'try' && el.text[0]?.trim()) vars.add(el.text[0].trim());
     if (el.kind !== 'instruction' && el.kind !== 'call') return;
-    for (const l of el.text) {
+    for (const l of joinContinuedLines(el.text)) {
       const s = classifyLine(l, d.keywords);
       if (s.t === 'assign') { const n = ident(s.target); if (n) vars.add(n); }
       else if (s.t === 'decl') s.names.forEach((n) => { const x = ident(n); if (x) vars.add(x); });

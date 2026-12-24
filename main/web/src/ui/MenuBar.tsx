@@ -9,7 +9,7 @@ import { LANGS, useTranslator, type TKey } from '../i18n';
 import { useStore } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
 import { usePrefs } from '../store/prefsStore';
-import { actions } from './actions';
+import { actions, subTargets } from './actions';
 import { boardActions } from './boardActions';
 import { getRecent } from './exporters';
 import { KindIcon } from './icons';
@@ -45,6 +45,7 @@ export function useMenus(): Menu[] {
   const el = sel?.t === 'el' ? findById(s.diagram, sel.id)?.el ?? null : null;
   const structured = !!el && slotsOf(el).length > 0;
   const recent = getRecent();
+  const hasSub = subTargets().length > 0;
   const lang = LANGUAGES.find((l) => l.id === p.codeLang)?.name ?? '';
 
   const addItems = (before: boolean): MenuItem[] => INSERT_KEYS.map(([k, after, bef]) => ({
@@ -132,6 +133,8 @@ export function useMenus(): Menu[] {
         { label: t('showComments'), checked: p.showComments, action: () => p.toggle('showComments') },
         { label: t('commentsPlusText'), checked: p.commentsPlusText, action: () => p.set({ commentsPlusText: !p.commentsPlusText, switchTextComments: false }) },
         { label: t('switchTextComments'), shortcut: 'Ctrl+Alt+V', checked: p.switchTextComments, action: () => p.set({ switchTextComments: !p.switchTextComments, commentsPlusText: false }) },
+        { label: t('hideDeclarations'), checked: p.hideDeclarations, action: () => p.toggle('hideDeclarations') },
+        { label: t('din'), checked: p.din, action: () => p.toggle('din') },
         { label: t('highlightVars'), shortcut: 'F4', checked: p.highlightVars, action: () => p.toggle('highlightVars') },
         { label: t('analyseStructogram'), shortcut: 'F3', checked: p.analyserWarnings, action: actions.toggleAnalyser },
         { label: t('cOperators'), checked: p.cOperators, action: () => p.toggle('cOperators') },
@@ -159,7 +162,9 @@ export function useMenus(): Menu[] {
         { label: t('moveUp'), shortcut: 'Ctrl+↑', action: actions.moveUp, disabled: !el },
         { label: t('moveDown'), shortcut: 'Ctrl+↓', action: actions.moveDown, disabled: !el },
         { label: t('transmute'), shortcut: 'Ctrl+T', action: actions.transmute, disabled: !el },
-        { label: t('outsource'), shortcut: 'Ctrl+F11', action: actions.outsource, disabled: !el },
+        { label: t('outsourceDialog'), shortcut: 'Ctrl+F11', action: actions.outsource, disabled: !el },
+        { label: t('editSub'), shortcut: 'Ctrl+Enter', action: actions.editSub, disabled: !hasSub },
+        { label: t('breakLines'), action: actions.breakLines, disabled: s.diagram.children.length === 0 },
         SEP,
         { label: t('collapse'), shortcut: 'Num −', action: actions.collapse, disabled: !structured || !!el?.collapsed },
         { label: t('expand'), shortcut: 'Num +', action: actions.expand, disabled: !structured || !el?.collapsed },

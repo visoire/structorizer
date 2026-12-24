@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // All user commands in one place: menu bar, toolbar, context menu and keyboard call these.
-import { convertTurtleMoves, createDiagram, findById, slotsOf, STRUCTURED_KINDS, type DiagramType, type ElementKind } from '../core/model';
+import { convertTurtleMoves, createDiagram, findById, slotsOf, STRUCTURED_KINDS, type Diagram, type DiagramType, type ElementKind } from '../core/model';
 import { readNsd } from '../core/io';
 import type { LangId } from '../core/gen/generators';
+import { calleeOf, includedCallees, isBuiltin, matching, newCallee, type Callee } from '../core/lang/callees';
+import { planOutsource } from '../core/lang/outsource';
 import { translator } from '../i18n';
 import { selectedIds, useStore } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
@@ -39,6 +41,23 @@ function isDirtyActive(): boolean {
 
 async function guard<T>(fn: () => Promise<T> | T): Promise<T | undefined> {
   try { return await fn(); } catch (e) { notify((e as Error).message, 'error'); return undefined; }
+}
+
+/** A diagram the selection leads to: an open one (`docId`) or a proposal for a missing one. */
+export interface SubTarget { callee: Callee; docId?: string; diagram: Diagram }
+
+export function subTargets(): SubTarget[] {
+  const s = st();
+  const d = s.diagram;
+  const el = s.selection?.t === 'el' ? findById(d, s.selection.id)?.el : undefined;
+  const call = el && calleeOf(el, d);
+  const callees = call ? [call] : !el && s.selection?.t !== 'seq' ? includedCallees(d) : [];
+  const docs = s.allDocs().filter((x) => x.id !== s.activeId);
+  return callees.flatMap((callee): SubTarget[] => {
+    const open = matching(callee, docs.map((x) => x.diagram), d.keywords.ignoreCase);
+    if (open.length > 0) return open.map((diagram) => ({ callee, diagram, docId: docs.find((x) => x.diagram === diagram)!.id }));
+    return callee.kind === 'sub' && isBuiltin(callee) ? [] : [{ callee, diagram: newCallee(callee, d, pool()) }];
+  });
 }
 
 export const actions = {
@@ -279,7 +298,32 @@ export const actions = {
   moveUp: () => st().shift(-1),
   moveDown: () => st().shift(1),
   transmute: () => { if (!st().transmute()) notify(t()('transmuteNone')); },
-  outsource: () => { if (st().outsource()) notify(t()('outsourced')); },
+  outsource: () => {
+    const s = st();
+    const ids = selectedIds(s.selection);
+    if (ids.length === 0) return;
+    if (planOutsource(s.diagram, ids, pool())) s.setDialog('outsource');
+    else notify(t()('outsourceRange'));
+  },
+  /** Opens the called or included diagram; asks when there are several or when it does not exist. */
+  editSub: () => {
+    const targets = subTargets();
+    if (targets.length === 0) { notify(t()('editSubNone')); return; }
+    if (targets.length === 1 && targets[0].docId) actions.openSub(targets[0]);
+    else st().setDialog('editSub');
+  },
+  openSub: (target: SubTarget) => {
+    const s = st();
+    const groups = s.groups[s.activeId];
+    if (target.docId) s.switchDoc(target.docId);
+    else {
+      s.newDoc({ ...target.diagram });
+      if (groups) st().setDocGroups(st().activeId, groups);
+    }
+    st().setDialog(null);
+    if (st().viewMode !== 'editor') st().setViewMode('editor');
+  },
+  breakLines: () => st().setDialog('breakLines'),
   collapse: () => st().toggleCollapsed(true),
   expand: () => st().toggleCollapsed(false),
   toggleCollapse: () => st().toggleCollapsed(),

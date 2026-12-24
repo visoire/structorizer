@@ -6,6 +6,7 @@ import { slotsOf, walk } from '../model/tree';
 import {
   calledRoutine, caseInfo, forInfo, parseSignature, resultVariable,
 } from './analyze';
+import { joinContinuedLines } from './lexer';
 import { getElementAst, type Expr, type LValue, type StmtNode } from './parser';
 import { FILE_ROUTINES } from '../exec/files';
 import { isControllerRoutine } from '../exec/controllers';
@@ -20,6 +21,7 @@ export interface AnalyserFinding {
   message: string;
 }
 
+/** Built-in functions and procedures, lower case. */
 export const BUILTIN_FUNCS = new Set([
   'abs', 'sgn', 'sqrt', 'sqr', 'pow', 'exp', 'log', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
   'toradians', 'todegrees', 'floor', 'ceil', 'round', 'min', 'max', 'random', 'randomize',
@@ -319,7 +321,7 @@ function flowChecks(d: Diagram, pool: Diagram[]): AnalyserFinding[] {
         }
         // Check subroutine resolution when a Call element invokes a routine
         if (el.kind === 'call' && pool.length > 1) {
-          for (const line of el.text) {
+          for (const line of joinContinuedLines(el.text)) {
             const c = calledRoutine(line, k);
             if (
               c &&

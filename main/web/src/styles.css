@@ -898,6 +898,14 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
   .group-colors .swatch { width: 44px; height: 44px; }
 }
 
+/* ================================================================ editor and view (web.12) */
+.header-preview { display: block; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-widget); background: var(--code-bg); font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.sub-choices { display: grid; gap: 6px; }
+.sub-choices .btn { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: auto; padding: 8px 12px; text-align: left; }
+.sub-choices code { overflow-wrap: anywhere; }
+.jump-item { display: inline-block; margin-right: 12px; }
+@media (pointer: coarse) { .sub-choices .btn, .modal .radio-row label, .modal label.check, .editor-warn label.check { min-height: 44px; } }
+
 /* ---------------------------------------------------------------- translator and tools (web.12) */
 .tr-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .tr-search { flex: 1 1 180px; }

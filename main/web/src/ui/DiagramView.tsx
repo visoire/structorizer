@@ -53,7 +53,8 @@ export function commentTipLines(h: Hit | null, d: Diagram, showComments: boolean
 
 function selectionOf(hit: Hit | null): Selection {
   if (!hit) return null;
-  if (hit.t === 'el') return { t: 'el', id: hit.id };
+  // the hint for hidden declarations stands for all of them
+  if (hit.t === 'el') return hit.ids && hit.ids.length > 1 ? { t: 'el', id: hit.id, anchorId: hit.id, ids: hit.ids } : { t: 'el', id: hit.id };
   if (hit.t === 'seq') return { t: 'seq', ref: hit.ref };
   return { t: 'root' };
 }
@@ -73,7 +74,7 @@ export function DiagramView() {
   const zoom = useStore((s) => s.zoom);
   const prefs = usePrefs();
   const t = useTranslator(prefs.lang);
-  const optKey = [prefs.cOperators, prefs.highlightVars, prefs.showComments, prefs.switchTextComments, prefs.commentsPlusText, prefs.diagramFont, prefs.customDiagramFont, prefs.diagramFontSize].join();
+  const optKey = [prefs.cOperators, prefs.highlightVars, prefs.showComments, prefs.switchTextComments, prefs.commentsPlusText, prefs.hideDeclarations, prefs.din, prefs.diagramFont, prefs.customDiagramFont, prefs.diagramFontSize].join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const engine = useMemo(() => createLayoutEngine(measure(), viewLayoutOptions()), [optKey]);
   const scene: Scene = useMemo(() => engine.layout(diagram), [engine, diagram]);
@@ -151,7 +152,9 @@ export function DiagramView() {
     if (g.ref.owner !== 'root' && (g.ref.owner === id || isInside(d, id, g.ref.owner))) return null;
     // dropping right before or after itself changes nothing
     const own = findById(d, id);
-    if (own && sameRef(own.parentSeq, g.ref) && (g.index === own.index || g.index === own.index + 1)) return null;
+    const hit = sceneRef.current.hits.find((h) => h.t === 'el' && h.id === id);
+    const count = (hit?.t === 'el' && hit.ids?.length) || 1;
+    if (own && sameRef(own.parentSeq, g.ref) && g.index >= own.index && g.index <= own.index + count) return null;
     return g;
   };
 
@@ -243,7 +246,7 @@ export function DiagramView() {
     // keep receiving moves when the finger/pencil leaves the diagram (auto-scroll at the edges)
     try { hostRef.current?.setPointerCapture(p.pointerId); } catch { /* ignore */ }
     setDragId(p.hit.id);
-    useStore.getState().select({ t: 'el', id: p.hit.id });
+    useStore.getState().select(selectionOf(p.hit));
     if (navigator.vibrate) { try { navigator.vibrate(15); } catch { /* ignore */ } }
   };
 
@@ -453,12 +456,12 @@ export function DiagramView() {
   const selIds = useMemo(() => new Set(selectedIds(selection)), [selection]);
   const selHits = useMemo(() => {
     if (!selection || selection.t !== 'el') return [];
-    return scene.hits.filter((h): h is Extract<Hit, { t: 'el' }> => h.t === 'el' && selIds.has(h.id));
+    return scene.hits.filter((h): h is Extract<Hit, { t: 'el' }> => h.t === 'el' && (selIds.has(h.id) || !!h.ids?.some((id) => selIds.has(id))));
   }, [scene, selection, selIds]);
   const selHit = useMemo(() => {
     if (!selection) return null;
     return scene.hits.find((h) =>
-      (selection.t === 'el' && h.t === 'el' && h.id === selection.id) ||
+      (selection.t === 'el' && h.t === 'el' && (h.id === selection.id || h.ids?.includes(selection.id))) ||
       (selection.t === 'seq' && h.t === 'seq' && sameRef(h.ref, selection.ref)) ||
       (selection.t === 'root' && h.t === 'root')) ?? null;
   }, [scene, selection]);
@@ -505,7 +508,7 @@ export function DiagramView() {
 
   const runHit = useMemo(() => {
     if (!runningElementId) return null;
-    return scene.hits.find((h): h is Extract<Hit, { t: 'el' }> => h.t === 'el' && h.id === runningElementId) ?? null;
+    return scene.hits.find((h): h is Extract<Hit, { t: 'el' }> => h.t === 'el' && (h.id === runningElementId || !!h.ids?.includes(runningElementId))) ?? null;
   }, [scene, runningElementId]);
 
   const dragHit = useMemo(() => {
@@ -552,7 +555,7 @@ export function DiagramView() {
         </g>
       )}
       {elHitsAll.map((h) => (
-        breakpoints.has(h.id) ? (
+        (h.ids ?? [h.id]).some((id) => breakpoints.has(id)) ? (
           <g key={'bp-' + h.id} className={ignoreBreakpoints ? 'bp-off' : undefined}>
             <line x1={h.x + 1} y1={h.y + 2} x2={h.x + h.w - 1} y2={h.y + 2} className="bp-bar" />
             {triggers.has(h.id) && <text x={h.x + 4} y={h.y + 14} className="bp-count">{triggers.get(h.id)}</text>}
@@ -560,8 +563,8 @@ export function DiagramView() {
         ) : null
       ))}
       {elHitsAll.map((h) => {
-        const msgs = findingsByEl.get(h.id);
-        if (!msgs || msgs.length === 0) return null;
+        const msgs = (h.ids ?? [h.id]).flatMap((id) => findingsByEl.get(id) ?? []);
+        if (msgs.length === 0) return null;
         return (
           <polygon key={'warn-' + h.id} points={`${h.x + 2},${h.y + 2} ${h.x + 13},${h.y + 2} ${h.x + 2},${h.y + 13}`} className="warn-tri">
             <title>{msgs.join('\n')}</title>

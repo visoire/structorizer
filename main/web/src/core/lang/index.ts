@@ -5,3 +5,6 @@ export * from './parser';
 export * from './analyser';
 
 export * from './checks';
+export * from './breakLines';
+export * from './outsource';
+export * from './callees';

@@ -6,6 +6,7 @@ import { sameRef, slotsOf } from '../model/tree';
 import { FONT_FAMILY, FONT_SIZE, HALF, LINE_H, P, ROOT_CORNER, baseline, type MeasureFn } from './measure';
 import { displaySpans, displayText, type Span } from './display';
 import { diagramVariables } from '../lang/analyze';
+import { joinContinuedLines } from '../lang/lexer';
 
 // ---------------------------------------------------------------- scene types
 
@@ -23,6 +24,8 @@ export type Hit =
     t: 'el'; id: string; kind: Element['kind']; head: Rect; comment: string[]; branchHeads?: [number, number][][];
     /** sequence and index the element sits at (drag and drop targets) */
     seq?: SeqRef; index?: number;
+    /** "Hide declarations": all elements of the run that is drawn as this one hint */
+    ids?: string[];
   } & Rect)
   | ({ t: 'seq'; ref: SeqRef } & Rect)
   | ({ t: 'root' } & Rect);
@@ -49,6 +52,10 @@ export interface LayoutOptions {
   showComments?: boolean;
   /** Desktop "Switch text/comments?" (comments) and "Comments plus texts?" (both). */
   textMode?: 'text' | 'comments' | 'both';
+  /** Desktop "Hide declarations?": runs of mere declarations are drawn as one small hint. */
+  hideDeclarations?: boolean;
+  /** Desktop "DIN 66261?" (default true): without it FOR has a closing bar at the bottom like FOREVER. */
+  din?: boolean;
   /** Labels of the IF branches (desktop preAltT / preAltF). */
   trueLabel?: string;
   falseLabel?: string;
@@ -64,6 +71,10 @@ const COLLAPSED_FILL = 'd3d3d3';
 /** Horizontal distance of CASE selector labels from their column border. */
 const LABEL_INSET = HALF / 2;
 const EMPTY_SIGN = '∅';
+/** Height of the hint that stands for hidden declarations. */
+const DECL_H = LINE_H + HALF / 2;
+/** Space between a comment block and the header below it. */
+const COMMENT_GAP = Math.round(P / 3);
 
 const fillOf = (c: Hex) => '#' + (/^[0-9a-f]{6}$/i.test(c) ? c : 'ffffff');
 
@@ -83,16 +94,28 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
   const dopt = { cOperators: !!opts.cOperators };
   const disp = (l: string) => displayText(l, dopt);
   const mode = opts.textMode ?? 'text';
-  /** Comment lines shown in "comments plus texts" mode, per element (muted when drawn). */
+  const forBar = opts.din === false ? P : 0;
+  /** Comment lines of an element that are worth showing. */
   const commentLines = (el: Element) => cleanComment(el.comment);
+  /** IF and CASE draw the comment above their diagonals, not among the text lines. */
+  const ownHeader = (el: Element) => el.kind === 'alternative' || el.kind === 'case';
   /** The lines an instruction-like box or loop header shows in the current text mode. */
   const shown = (el: Element): string[] => {
     const c = commentLines(el);
     if (mode === 'comments' && c.length > 0) return c;
-    if (mode === 'both' && c.length > 0 && el.kind !== 'alternative') return [...c, ...el.text];
+    if (mode === 'both' && c.length > 0 && !ownHeader(el)) return [...c, ...el.text];
     return el.text;
   };
-  const mutedCount = (el: Element) => (mode === 'both' && el.kind !== 'alternative' ? commentLines(el).length : 0);
+  const mutedCount = (el: Element) => (mode === 'both' && !ownHeader(el) ? commentLines(el).length : 0);
+  /** "Comments plus texts": the comment above the diagonals of IF and CASE. */
+  const topComment = (el: Element) => {
+    const lines = mode === 'both' ? commentLines(el) : [];
+    return { lines, w: lines.length ? textW(lines, false, Infinity) + P : 0, h: lines.length ? lines.length * LINE_H + COMMENT_GAP : 0 };
+  };
+  /** Comment in the header of FOREVER and PARALLEL, which have no text of their own. */
+  const headerComment = (el: Element) => (mode === 'text' ? [] : commentLines(el));
+  const foreverHead = (el: Element) => Math.max(1, headerComment(el).length) * LINE_H + P;
+  const parallelHead = (el: Element) => (headerComment(el).length ? headerComment(el).length * LINE_H + P : P);
   /**
    * Leading lines of shown(el) that are comment: drawn and measured as they are, without C operator
    * replacement and variable highlighting (those are for code, not for comments).
@@ -100,6 +123,25 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
   const plainCount = (el: Element) => (mode === 'comments' ? (commentLines(el).length > 0 ? Infinity : 0) : mutedCount(el));
   let curVars: ReadonlySet<string> = new Set();
   let curKeywords: Diagram['keywords'] | undefined;
+
+  /** Items of a sequence as they are drawn: hidden declarations form one item (`hint`). */
+  type Run = { el: Element; index: number; count: number; hint?: string };
+  const runsOf = (seq: Element[]): Run[] => {
+    const out: Run[] = [];
+    seq.forEach((el, index) => {
+      const decl = !!opts.hideDeclarations && isMereDeclaration(el);
+      const prev = out[out.length - 1];
+      if (decl && prev?.hint !== undefined) { prev.count++; return; }
+      out.push({ el, index, count: 1, hint: decl ? '' : undefined });
+    });
+    for (const r of out) {
+      if (r.hint === undefined) continue;
+      const lines = joinContinuedLines(seq.slice(r.index, r.index + r.count).flatMap((e) => e.text.filter((l) => l.trim() !== '')));
+      r.hint = lines.length > 1 ? `${lines[0].trim()} ... (${lines.length})` : lines[0].trim();
+    }
+    return out;
+  };
+  const runSize = (r: Run): Size => (r.hint === undefined ? measureEl(r.el) : { w: measure(r.hint) + P, h: DECL_H });
 
   const textW = (lines: string[], bold = false, plain = 0) =>
     lines.reduce((m, l, i) => Math.max(m, measure(i < plain ? l : disp(l), bold)), 0);
@@ -129,8 +171,8 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
     if (seq.length === 0) s = { w: 2 * P, h: LINE_H + P };
     else {
       s = { w: 0, h: 0 };
-      for (const el of seq) {
-        const c = measureEl(el);
+      for (const run of runsOf(seq)) {
+        const c = runSize(run);
         s.w = Math.max(s.w, c.w);
         s.h += c.h;
       }
@@ -150,15 +192,18 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
     f.w = Math.max(f.w, lF);
     const plain = plainCount(el) > 0;
     const headerW = altHeaderWidth(lines.map((l) => measure(plain ? l : disp(l))), t.w);
+    const top = topComment(el);
     const H = n * LINE_H + 2 * P - 1;
-    return { lines, plain, t, f, H, w: Math.ceil(Math.max(headerW, t.w + f.w)), h: H + Math.max(t.h, f.h) };
+    return { lines, plain, t, f, H, top, w: Math.ceil(Math.max(headerW, t.w + f.w, top.w)), h: top.h + H + Math.max(t.h, f.h) };
   }
 
   function caseMetrics(el: Extract<Element, { kind: 'case' }>) {
     const last = el.text[el.text.length - 1] ?? '';
     const hideDefault = last.trim() === '%';
     const visible = hideDefault ? el.branches.length - 1 : el.branches.length;
-    const discr = boxLines([el.text[0] ?? '']);
+    const plain = mode === 'comments' && commentLines(el).length > 0;
+    const discr = plain ? commentLines(el) : boxLines([el.text[0] ?? '']);
+    const top = topComment(el);
     const selectors = el.text.slice(1, 1 + visible);
     const labelW = selectors.map((s) => measure(disp(s)));
     const cols = el.branches.slice(0, visible).map((b, i) => {
@@ -182,9 +227,9 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
       cols[k - 1].w = Math.max(cols[k - 1].w, Math.ceil((labelW[k - 1] + LABEL_INSET) / (1 - r)));
     }
     const sum = cols.reduce((a, c) => a + c.w, 0);
-    const w = Math.ceil(Math.max(sum, textW(discr) + 2 * P, 2 * P));
-    const h = H + cols.reduce((m, c) => Math.max(m, c.h), 0);
-    return { discr, selectors, cols, H, w, h };
+    const w = Math.ceil(Math.max(sum, textW(discr, false, plain ? Infinity : 0) + 2 * P, 2 * P, top.w));
+    const h = top.h + H + cols.reduce((m, c) => Math.max(m, c.h), 0);
+    return { discr, plain, top, selectors, cols, H, w, h };
   }
 
   function tryMetrics(el: Extract<Element, { kind: 'try' }>) {
@@ -192,10 +237,13 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
     const rTry = measureSeq(el.tryBody);
     const rCatch = measureSeq(el.catchBody);
     const rFin = measureSeq(el.finallyBody);
-    const topH = LINE_H + P;
+    // the label stays, the comment stands above it (in both comment modes, as the label is no text)
+    const note = headerComment(el);
+    const topH = (note.length + 1) * LINE_H + P;
     const catchLine = `${CATCH} ${el.text[0] ?? ''}`.trim();
     const widths = [
       measure(TRY) + P,
+      note.length ? textW(note, false, Infinity) + P : 0,
       rTry.w + 2 * P,
       HALF + measure(disp(catchLine)) + P,
       rCatch.w + 3 * P,
@@ -205,7 +253,7 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
     const catchLabelH = P + LINE_H;
     let h = topH + rTry.h + catchLabelH + rCatch.h + P;
     if (showFinally) h += LINE_H + rFin.h + P;
-    return { showFinally, rTry, rCatch, rFin, topH, catchLabelH, catchLine, w, h };
+    return { showFinally, rTry, rCatch, rFin, note, topH, catchLabelH, catchLine, w, h };
   }
 
   function measureEl(el: Element): Size {
@@ -221,7 +269,7 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
       case 'for': {
         const hd = shownSize(el);
         const b = measureSeq(el.body);
-        s = { w: Math.max(hd.w, b.w + P), h: hd.h + b.h };
+        s = { w: Math.max(hd.w, b.w + P), h: hd.h + b.h + (el.kind === 'for' ? forBar : 0) };
         break;
       }
       case 'repeat': {
@@ -232,7 +280,7 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
       }
       case 'forever': {
         const b = measureSeq(el.body);
-        s = { w: Math.max(2 * P, b.w + P), h: LINE_H + P + b.h + P };
+        s = { w: Math.max(textW(headerComment(el), false, Infinity) + P, b.w + P), h: foreverHead(el) + b.h + P };
         break;
       }
       case 'alternative': { const m = altMetrics(el); s = { w: m.w, h: m.h }; break; }
@@ -240,8 +288,8 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
       case 'parallel': {
         const bs = el.branches.map(measureSeq);
         s = {
-          w: Math.max(3 * HALF, bs.reduce((a, b) => a + b.w, 0)) + 1,
-          h: 2 * P + bs.reduce((m, b) => Math.max(m, b.h), 0),
+          w: Math.max(3 * HALF, headerComment(el).length ? textW(headerComment(el), false, Infinity) + 2 * P : 0, bs.reduce((a, b) => a + b.w, 0)) + 1,
+          h: parallelHead(el) + P + bs.reduce((m, b) => Math.max(m, b.h), 0),
         };
         break;
       }
@@ -282,17 +330,29 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
         return;
       }
       let cy = y;
-      seq.forEach((el, i) => {
-        const s = measureEl(el);
-        const eh = i === seq.length - 1 ? y + h - cy : s.h;
-        gaps.push({ ref, index: i, x, y: cy, w });
+      const runs = runsOf(seq);
+      runs.forEach((run, n) => {
+        const s = runSize(run);
+        const eh = n === runs.length - 1 ? y + h - cy : s.h;
+        gaps.push({ ref, index: run.index, x, y: cy, w });
         const hi = hits.length;
-        placeEl(el, x, cy, w, eh);
+        if (run.hint === undefined) placeEl(run.el, x, cy, w, eh);
+        else placeHint(run, seq, x, cy, w, eh);
         const own = hits[hi];
-        if (own?.t === 'el') { own.seq = ref; own.index = i; }
+        if (own?.t === 'el') { own.seq = ref; own.index = run.index; }
         cy += eh;
       });
       gaps.push({ ref, index: seq.length, x, y: y + h, w });
+    }
+
+    /** Hidden declarations: a small grey box with the first line, marked at the left edge. */
+    function placeHint(run: Run, seq: Element[], x: number, y: number, w: number, h: number) {
+      const box = { x, y, w, h };
+      const els = seq.slice(run.index, run.index + run.count);
+      const comment = els.flatMap((e) => e.comment);
+      hits.push({ t: 'el', id: run.el.id, kind: run.el.kind, ...box, head: box, comment, ids: els.map((e) => e.id) });
+      rect(box, '#' + COLLAPSED_FILL);
+      text(x + HALF, y + HALF / 4, run.hint ?? '', { muted: true });
     }
 
     function placeEl(el: Element, x: number, y: number, w: number, h: number) {
@@ -330,7 +390,7 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
           rect(box, fill);
           textLines(shown(el), x + HALF, y, mutedCount(el), plainCount(el));
           setHead({ x, y, w, h: hh });
-          placeSeq(el.body, { owner: el.id, slot: 'body' }, x + P, y + hh, w - P, h - hh);
+          placeSeq(el.body, { owner: el.id, slot: 'body' }, x + P, y + hh, w - P, h - hh - (el.kind === 'for' ? forBar : 0));
           break;
         }
         case 'repeat': {
@@ -342,8 +402,10 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
           break;
         }
         case 'forever': {
-          const hh = LINE_H + P;
+          const hh = foreverHead(el);
           rect(box, fill);
+          const note = headerComment(el);
+          if (note.length) textLines(note, x + HALF, y, mode === 'both' ? note.length : 0, note.length);
           setHead({ x, y, w, h: hh });
           placeSeq(el.body, { owner: el.id, slot: 'body' }, x + P, y + hh, w - P, h - hh - P);
           break;
@@ -352,7 +414,10 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
           const m = altMetrics(el);
           const tW = m.t.w;
           rect(box, fill);
-          setHead({ x, y, w, h: m.H });
+          setHead({ x, y, w, h: m.top.h + m.H });
+          m.top.lines.forEach((l, i) => text(x + HALF, y + HALF / 2 + i * LINE_H, l, { muted: true }));
+          y += m.top.h;
+          h -= m.top.h;
           const tri0: [number, number][] = [[x, y], [x + tW, y + m.H], [x, y + m.H]];
           const tri1: [number, number][] = [[x + tW, y + m.H], [x + w, y], [x + w, y + m.H]];
           (hits[hitIndex] as Extract<Hit, { t: 'el' }>).branchHeads = [tri0, tri1];
@@ -387,7 +452,10 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
         case 'case': {
           const m = caseMetrics(el);
           rect(box, fill);
-          setHead({ x, y, w, h: m.H });
+          setHead({ x, y, w, h: m.top.h + m.H });
+          m.top.lines.forEach((l, i) => text(x + HALF, y + HALF / 2 + i * LINE_H, l, { muted: true }));
+          y += m.top.h;
+          h -= m.top.h;
           const k = m.cols.length;
           const widths = m.cols.map((c) => c.w);
           widths[k - 1] += w - widths.reduce((a, b) => a + b, 0);
@@ -426,10 +494,10 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
             cx += widths[i];
           }
           m.discr.forEach((l, i) => {
-            const s = disp(l);
+            const s = m.plain ? l : disp(l);
             const tw = measure(s);
             const tx = Math.min(Math.max(tipX - tw / 2, x + HALF), x + w - HALF - tw);
-            text(tx, y + HALF / 2 + i * LINE_H, s, { spans: spansOf(l) });
+            text(tx, y + HALF / 2 + i * LINE_H, s, m.plain ? {} : { spans: spansOf(l) });
           });
           cx = x;
           for (let i = 0; i < k; i++) {
@@ -440,11 +508,14 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
         }
         case 'parallel': {
           rect(box, fill);
-          setHead({ x, y, w, h: P });
-          line(x, y + P, x + w, y + P);
+          const ph = parallelHead(el);
+          const note = headerComment(el);
+          if (note.length) textLines(note, x + P, y, mode === 'both' ? note.length : 0, note.length);
+          setHead({ x, y, w, h: ph });
+          line(x, y + ph, x + w, y + ph);
           line(x, y + h - P, x + w, y + h - P);
-          line(x, y + P, x + P, y);
-          line(x + w - P, y, x + w, y + P);
+          line(x, y + ph, x + P, y);
+          line(x + w - P, y, x + w, y + ph);
           line(x, y + h - P, x + P, y + h);
           line(x + w - P, y + h, x + w, y + h - P);
           const widths = el.branches.map((b) => measureSeq(b).w);
@@ -452,7 +523,7 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
           widths[n - 1] += w - widths.reduce((a, b) => a + b, 0);
           let cx = x;
           el.branches.forEach((b, i) => {
-            placeSeq(b, { owner: el.id, slot: 'branch', index: i }, cx, y + P, widths[i], h - 2 * P);
+            placeSeq(b, { owner: el.id, slot: 'branch', index: i }, cx, y + ph, widths[i], h - ph - P);
             cx += widths[i];
           });
           break;
@@ -461,7 +532,8 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
           const m = tryMetrics(el);
           rect(box, fill);
           setHead({ x, y, w, h: m.topH });
-          text(x + HALF, y + HALF, TRY, { bold: true });
+          if (m.note.length) textLines(m.note, x + HALF, y, mode === 'both' ? m.note.length : 0, m.note.length);
+          text(x + HALF, y + HALF + m.note.length * LINE_H, TRY, { bold: true });
           let cy = y + m.topH;
           placeSeq(el.tryBody, { owner: el.id, slot: 'try' }, x + P, cy, w - 2 * P, m.rTry.h);
           cy += m.rTry.h;
@@ -542,6 +614,17 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
   }
 
   return { layout, measureEl, measureSeq };
+}
+
+/**
+ * Does the element only declare variables or define types (desktop Instruction.isMereDeclaratory)?
+ * A declaration with a value counts as a statement, and so do free texts of two words.
+ */
+export function isMereDeclaration(el: Element): boolean {
+  if (el.kind !== 'instruction' && el.kind !== 'call') return false;
+  const lines = joinContinuedLines(el.text).filter((l) => l.trim() !== '');
+  return lines.length > 0 && lines.every((l) =>
+    /^\s*type\s+\w+\s*=/i.test(l) || (/^\s*(var|dim)\s+[\p{L}_]/iu.test(l) && !/<-|:=|←/.test(l)));
 }
 
 /**
@@ -638,7 +721,7 @@ export function dropGap(scene: Scene, px: number, py: number): Gap | null {
   // header at the top (IF, CASE, FOR, WHILE ...); REPEAT has its condition at the bottom
   const inHead = head.h < hit.h && head.y <= hit.y + 1 && py >= head.y && py <= head.y + head.h;
   const mid = inHead ? head.y + head.h / 2 : hit.y + hit.h / 2;
-  return gapAt(hit.seq, py < mid ? hit.index : hit.index + 1);
+  return gapAt(hit.seq, py < mid ? hit.index : hit.index + (hit.ids?.length ?? 1));
 }
 
 /** Nearest insertion gap to a point (for drag and drop). */

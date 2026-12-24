@@ -122,18 +122,27 @@ export function stripKeywords(line: string, pre: string, post: string, ignoreCas
   return s;
 }
 
-/** Join element text lines that end with a line-continuation backslash `\`. */
-export function joinContinuedLines(lines: string[]): string[] {
-  const out: string[] = [];
+/** One statement of an element text and the text lines it was written on. */
+export interface LogicalLine { text: string; raw: string[] }
+
+/**
+ * Statements of an element text: joins lines that end with a line-continuation backslash `\` and
+ * record/enum type definitions that spread over several lines.
+ */
+export function logicalLines(lines: string[]): LogicalLine[] {
+  const out: LogicalLine[] = [];
   let buf = '';
+  let raw: string[] = [];
   // a record/struct/enum type definition may spread over several lines until its '}' (one statement)
   let openType = 0;
   const braces = (s: string) => (s.match(/\{/g)?.length ?? 0) - (s.match(/\}/g)?.length ?? 0);
+  const push = (text: string) => { out.push({ text, raw }); buf = ''; raw = []; };
   for (const l of lines) {
+    raw.push(l);
     if (openType > 0) {
       buf += l + '\n';
       openType += braces(l);
-      if (openType <= 0) { out.push(buf.trimEnd()); buf = ''; openType = 0; }
+      if (openType <= 0) { push(buf.trimEnd()); openType = 0; }
       continue;
     }
     if (l.trimEnd().endsWith('\\')) { buf += l.trimEnd().slice(0, -1) + ' '; continue; }
@@ -143,12 +152,14 @@ export function joinContinuedLines(lines: string[]): string[] {
       openType = braces(line);
       continue;
     }
-    out.push(line);
-    buf = '';
+    push(line);
   }
-  if (buf) out.push(buf.trimEnd());
+  if (buf) push(buf.trimEnd());
   return out;
 }
+
+/** Join element text lines that end with a line-continuation backslash `\`. */
+export const joinContinuedLines = (lines: string[]): string[] => logicalLines(lines).map((l) => l.text);
 
 const KW_FIELDS: ( Exclude<keyof Keywords, 'ignoreCase'> )[] = [
   'preAlt', 'postAlt', 'preCase', 'postCase', 'preForIn', 'postForIn', 'preFor', 'postFor', 'stepFor',

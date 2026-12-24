@@ -6,12 +6,13 @@ import { LANGS, useTranslator, type Lang, type TKey } from '../i18n';
 import { useStore } from '../store/diagramStore';
 import { usePrefs, type ExecPosition, type PanelPosition, type Theme } from '../store/prefsStore';
 import appIcon from '../assets/app-icon.png';
-import { actions } from './actions';
+import { actions, subTargets } from './actions';
 import { APP_VERSION, STRUCTORIZER_VERSION, clearLocalData } from './exporters';
 import { DISH_KINDS } from './DiagramView';
 import { Modal } from './ElementEditor';
 import { KindIcon } from './icons';
 import { InstallDialog } from './InstallTip';
+import { BreakLinesDialog, EditSubDialog, OutsourceDialog } from './EditorDialogs';
 import { GroupDialog } from './GroupDialogs';
 import { INSERT_KEYS, useMenus } from './MenuBar';
 import { AnalyserDialog, BreakTriggerDialog, FilesDialog } from './ToolDialogs';
@@ -31,7 +32,7 @@ function PrefsDialog() {
   const [tab, setTab] = useState<'general' | 'fonts' | 'view' | 'export' | 'parser' | 'data'>('general');
   const [kw, setKw] = useState<Keywords>({ ...s.diagram.keywords });
   const close = () => s.setDialog(null);
-  const Check = ({ k, label }: { k: 'showComments' | 'highlightVars' | 'cOperators' | 'switchTextComments' | 'commentsPlusText' | 'analyserWarnings' | 'darkDiagram' | 'simplifiedToolbar' | 'involveSubroutines' | 'confirmDelete'; label: TKey }) => (
+  const Check = ({ k, label }: { k: 'showComments' | 'highlightVars' | 'cOperators' | 'switchTextComments' | 'commentsPlusText' | 'hideDeclarations' | 'din' | 'analyserWarnings' | 'darkDiagram' | 'simplifiedToolbar' | 'involveSubroutines' | 'confirmDelete'; label: TKey }) => (
     <label className="check"><input type="checkbox" checked={p[k]} onChange={() => p.toggle(k)} /> {t(label)}</label>
   );
   const applyKeywords = () => {
@@ -68,6 +69,8 @@ function PrefsDialog() {
           <Check k="showComments" label="showComments" />
           <Check k="commentsPlusText" label="commentsPlusText" />
           <Check k="switchTextComments" label="switchTextComments" />
+          <Check k="hideDeclarations" label="hideDeclarations" />
+          <Check k="din" label="din" />
           <Check k="highlightVars" label="highlightVars" />
           <Check k="cOperators" label="cOperators" />
           <Check k="analyserWarnings" label="analyseStructogram" />
@@ -319,6 +322,9 @@ export function Dialogs() {
     case 'breakTrigger': return <BreakTriggerDialog />;
     case 'analyser': return <AnalyserDialog />;
     case 'files': return <FilesDialog />;
+    case 'editSub': return <EditSubDialog />;
+    case 'outsource': return <OutsourceDialog />;
+    case 'breakLines': return <BreakLinesDialog />;
     case 'translator': return <Suspense fallback={null}><TranslatorDialog /></Suspense>;
     default: return null;
   }
@@ -399,7 +405,9 @@ export function ContextMenu() {
         {item(t('moveUp'), actions.moveUp, !el)}
         {item(t('moveDown'), actions.moveDown, !el)}
         {item(t('transmute'), actions.transmute, !el)}
-        {item(t('outsource'), actions.outsource, !el)}
+        {subTargets().length > 0 && item(t('editSub'), actions.editSub)}
+        {item(t('outsourceDialog'), actions.outsource, !el)}
+        {item(t('breakLines'), actions.breakLines, s.diagram.children.length === 0)}
         {item(el?.collapsed ? t('expand') : t('collapse'), actions.toggleCollapse, !el)}
         {item(t('disable'), actions.disable, !el)}
         {item(t('breakpoint'), actions.breakpoint, !el)}
