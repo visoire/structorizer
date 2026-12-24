@@ -9,6 +9,7 @@ import { translator } from '../i18n';
 import { selectedIds, useStore } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
 import { tourDone, usePrefs } from '../store/prefsStore';
+import { boardActions, confirmSignatures, warnConflicts } from './boardActions';
 import {
   copyPngToClipboard, exportArrFile, exportArrzFile, exportCode, exportEmf, exportPdf, exportPng, exportPngMulti, exportSvg, moveSaveHandle,
   pickFile, printDiagram, readArrFile, readArrzFile, readFile, saveDiagram, savePrefsFile, type RecentFile,
@@ -72,6 +73,7 @@ export const actions = {
   openFiles: async (input: File[], fromDrop = false) => {
     const files = fromDrop ? input.filter((f) => /\.(nsd|arrz|arr|xml)$/i.test(f.name)) : input;
     if (fromDrop && files.length === 0) { notify(t()('dropNoFiles'), 'error'); return; }
+    const before = new Set(pool());
     for (const file of files) {
       await guard(async () => {
         const low = file.name.toLowerCase();
@@ -92,7 +94,7 @@ export const actions = {
             if (doc) {
               st().moveDocCard(doc.id, entry.x, entry.y);
               // the matched diagrams form a group named after the arrangement, like an .arrz
-              st().setDocGroup(doc.id, group);
+              st().addToGroup([doc.id], group);
               matched++;
             }
           }
@@ -107,9 +109,11 @@ export const actions = {
         if (warnings.length) notify(`${t()('loadedWithWarnings')}: ${warnings.slice(0, 3).join(' ')}`);
       }).catch(() => notify(t()('openFailed'), 'error'));
     }
+    warnConflicts(before);
   },
 
   exportArrz: () => {
+    if (!confirmSignatures(st().allDocs().map((d) => d.id))) return;
     exportArrzFile(st().allDocs());
     notify(`${t()('exported')}: ARRZ`, 'success');
   },
@@ -123,15 +127,15 @@ export const actions = {
   /** Saves the diagrams of one group as portable arrangement (.arrz named after the group). */
   exportGroupArrz: (group: string) => {
     const s = st();
-    const docs = s.allDocs().filter((d) => s.groups[d.id] === group);
-    if (docs.length === 0) return;
+    const docs = s.allDocs().filter((d) => s.groups[d.id]?.includes(group));
+    if (docs.length === 0 || !confirmSignatures(docs.map((d) => d.id))) return;
     // a group name is not a file name: no path separators or characters Windows refuses
     const file = safeFileName(group);
     exportArrzFile(docs, file);
     notify(`${t()('exported')}: ${file}.arrz`, 'success');
   },
 
-  /** Opens the group dialog for a diagram: pick an existing group, type a new one or none. */
+  /** Opens the group dialog for a diagram: tick its groups or type a new one. */
   moveToGroup: (id: string) => st().openGroupDialog({ mode: 'assign', docId: id }),
 
   renameGroup: (group: string) => st().openGroupDialog({ mode: 'rename', group }),
@@ -144,7 +148,7 @@ export const actions = {
     const n = name.trim();
     if (!n) return null;
     if (n.toLowerCase() === t()('groupDefault').toLowerCase()) return t()('groupNameReserved');
-    const exists = Object.values(st().groups).includes(n);
+    const exists = Object.values(st().groups).some((g) => g.includes(n));
     if (current !== null && exists && n !== current && !window.confirm(`${t()('groupMergeConfirm')} "${n}"`)) return '';
     return null;
   },
@@ -165,8 +169,10 @@ export const actions = {
   openXml: (xml: string, name: string | null) => {
     try {
       const { diagram, warnings } = readNsd(xml);
+      const before = new Set(pool());
       st().openDoc(diagram, name);
       st().requestFit();
+      warnConflicts(before);
       if (warnings.length) notify(`${t()('loadedWithWarnings')}: ${warnings.slice(0, 3).join(' ')}`);
     } catch (e) {
       notify(`${t()('openFailed')}: ${(e as Error).message}`, 'error');
@@ -236,7 +242,10 @@ export const actions = {
     });
   },
 
-  print: () => { notify(t()('printHint')); printDiagram(st().diagram); },
+  print: () => {
+    if (st().viewMode === 'arranger') { boardActions.print(); return; }
+    notify(t()('printHint')); printDiagram(st().diagram);
+  },
 
   attributes: () => st().openEditor({ t: 'root' }),
 
@@ -305,11 +314,11 @@ export const actions = {
   },
   openSub: (target: SubTarget) => {
     const s = st();
-    const group = s.groups[s.activeId];
+    const groups = s.groups[s.activeId];
     if (target.docId) s.switchDoc(target.docId);
     else {
       s.newDoc({ ...target.diagram });
-      if (group) st().setDocGroup(st().activeId, group);
+      if (groups) st().setDocGroups(st().activeId, groups);
     }
     st().setDialog(null);
     if (st().viewMode !== 'editor') st().setViewMode('editor');

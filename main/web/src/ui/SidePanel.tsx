@@ -6,7 +6,9 @@ import { analyseDiagram, parseSignature } from '../core/lang';
 import { useTranslator } from '../i18n';
 import { useStore } from '../store/diagramStore';
 import { useCheckOptions, usePrefs } from '../store/prefsStore';
+import { signatureConflicts } from '../core/arrange';
 import { actions } from './actions';
+import { WarnIcon } from './ArrangerBoard';
 import { STRUCTORIZER_VERSION } from './exporters';
 
 function CodePreview() {
@@ -86,7 +88,9 @@ function ArrangerIndex() {
   ];
   type Doc = (typeof docs)[number];
   const TYPE_ORDER = { program: 0, sub: 1, includable: 2 } as const;
-  const groupNames = [...new Set(Object.values(s.groups))].sort((a, b) => a.localeCompare(b));
+  // diagrams that calls or includes could not tell apart
+  const ambiguous = useMemo(() => new Set(signatureConflicts(docs).flatMap((c) => c.ids)), [docs]);
+  const groupNames = [...new Set(Object.values(s.groups).flat())].sort((a, b) => a.localeCompare(b));
   const byName = (a: Doc, b: Doc) => parseSignature(a.diagram).name.localeCompare(parseSignature(b.diagram).name);
 
   const item = (d: Doc) => {
@@ -98,11 +102,13 @@ function ArrangerIndex() {
         <button type="button" className="arr-item" title={d.fileName ?? d.diagram.text.join(' ')}
           onClick={() => {
             s.switchDoc(d.id);
+            s.setBoardSel([d.id]);
             if (window.innerWidth < 1100) usePrefs.getState().set({ panelOpen: false });
           }}>
           <span className={'arr-icon ' + type} aria-hidden="true" />
           <span className="arr-name">{label}</span>
           {d.dirty && <span className="dot" aria-label={t('unsaved')}>•</span>}
+          {ambiguous.has(d.id) && <span className="warn" title={t('sigConflict')} role="img" aria-label={t('sigConflict')}><WarnIcon /></span>}
           {d.fileName && <span className="arr-file">{d.fileName}</span>}
         </button>
         <button type="button" className="arr-close arr-group-btn" aria-label={t('groupAssign')} title={t('groupAssign')}
@@ -129,6 +135,10 @@ function ArrangerIndex() {
           </button>
           {name && (
             <>
+              <button type="button" className="icon-btn" aria-label={`${t('groupInfo').replace(/\s*\.\.\.$/, '')}: ${name}`} title={t('groupInfo')}
+                onClick={() => s.openGroupDialog({ mode: 'info', group: name })}>
+                <span className="group-dot" style={{ background: s.groupStyles[name]?.color, opacity: s.groupStyles[name]?.hidden ? 0.35 : 1 }} aria-hidden="true" />
+              </button>
               <button type="button" className="btn small" title={t('groupSave')} onClick={() => actions.exportGroupArrz(name)}>.arrz</button>
               <button type="button" className="icon-btn" aria-label={t('groupRename')} title={t('groupRename')} onClick={() => actions.renameGroup(name)}>
                 <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 12l1-3 6.5-6.5 2 2L5 11z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" /></svg>
@@ -158,7 +168,7 @@ function ArrangerIndex() {
       </div>
       {groupNames.length > 0 ? (
         <>
-          {groupNames.map((g) => groupSection(g, docs.filter((d) => s.groups[d.id] === g)))}
+          {groupNames.map((g) => groupSection(g, docs.filter((d) => s.groups[d.id]?.includes(g))))}
           {(() => {
             const rest = docs.filter((d) => !s.groups[d.id]);
             return rest.length > 0 ? groupSection(null, rest) : null;

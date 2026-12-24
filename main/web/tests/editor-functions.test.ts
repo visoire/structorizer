@@ -294,7 +294,7 @@ describe('commands of the Diagram menu', () => {
     const [missing] = subTargets();
     expect([missing.docId, missing.diagram.text[0]]).toEqual([undefined, 'area(w, param2): ???']);
     actions.openSub(missing);
-    expect([st().diagram.diagramType, st().groups[st().activeId], st().dialog]).toEqual(['sub', 'Geo', null]);
+    expect([st().diagram.diagramType, st().groups[st().activeId], st().dialog]).toEqual(['sub', ['Geo'], null]);
     const subId = st().activeId;
     st().switchDoc(mainId);
     st().select({ t: 'el', id: call.id });

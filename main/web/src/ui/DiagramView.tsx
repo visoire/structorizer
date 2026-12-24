@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Interactive diagram: tap selects, double tap edits, drag (mouse) or long press (touch) moves, pinch zooms.
+// Interactive diagram: tap selects, double tap edits, mouse and Pencil drag directly.
+// Touch: hold opens the menu, hold and move drags the element, two fingers zoom and scroll.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createLayoutEngine, dropGap, hitBranchHead, hitTest, type Gap, type Hit, type Scene } from '../core/layout';
-import { analyseDiagram, parseSignature } from '../core/lang';
+import { analyseDiagram } from '../core/lang';
 import { DEFAULT_COLORS, findById, type Diagram, type ElementKind } from '../core/model';
 import { isInside, sameRef } from '../core/model/tree';
 import { runMarks } from '../core/exec';
@@ -12,14 +13,14 @@ import { useExecStore } from '../store/execStore';
 import { useTranslator, type TKey } from '../i18n';
 import { resolvedTheme, useCheckOptions, usePrefs } from '../store/prefsStore';
 import { actions } from './actions';
+import { ArrangerBoard } from './ArrangerBoard';
 import { measure, viewLayoutOptions } from './exporters';
 import { Icon, KindIcon } from './icons';
 import { DishGeometry, getCoalescedPoints, HardwareFeatureDetector, TouchArbitrator } from './ipad';
 
-const LONG_PRESS_MS = 450;
-const PEN_HOLD_MS = 220;
+const LONG_PRESS_MS = 400;
 const DRAG_THRESHOLD = 6;
-const DISH_KINDS: ElementKind[] = ['instruction', 'alternative', 'case', 'for', 'while', 'repeat', 'forever', 'call', 'jump', 'parallel', 'try'];
+export const DISH_KINDS: ElementKind[] = ['instruction', 'alternative', 'case', 'for', 'while', 'repeat', 'forever', 'call', 'jump', 'parallel', 'try'];
 
 interface PressState {
   pointerId: number;
@@ -29,8 +30,10 @@ interface PressState {
   dragging: boolean;
   timer: number | null;
   cancelled: boolean;
-  /** moved after the drag started (otherwise a long press opens the context menu) */
+  /** moved after the drag started: the menu of the long press closes and the element is moved */
   movedInDrag?: boolean;
+  /** the long press opened the context menu */
+  menu?: boolean;
 }
 
 /**
@@ -46,15 +49,6 @@ export function commentTipLines(h: Hit | null, d: Diagram, showComments: boolean
   if (!switched) return clean(comment);
   const text = h.t === 'el' ? findById(d, h.id)?.el.text ?? [] : d.text;
   return clean(text);
-}
-
-const versions = new WeakMap<Diagram, number>();
-let versionSeq = 0;
-/** A number per diagram object (diagrams are immutable: an edit makes a new object). */
-function diagramVersion(d: Diagram): number {
-  let v = versions.get(d);
-  if (v === undefined) { v = ++versionSeq; versions.set(d, v); }
-  return v;
 }
 
 function selectionOf(hit: Hit | null): Selection {
@@ -109,9 +103,11 @@ export function DiagramView() {
   const hostRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const press = useRef<PressState | null>(null);
+  /** the current touch opened a dialog or the menu */
+  const opened = useRef(false);
   const lastTap = useRef<{ time: number; sel: Selection }>({ time: 0, sel: null });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ dist: number; zoom: number } | null>(null);
+  const pinch = useRef<{ dist: number; zoom: number; cx: number; cy: number } | null>(null);
   const arbitrator = useRef(new TouchArbitrator());
   const [dragId, setDragId] = useState<string | null>(null);
   const [gap, setGap] = useState<Gap | null>(null);
@@ -142,8 +138,12 @@ export function DiagramView() {
     const el = scrollRef.current;
     if (!el) return;
     const onTouchMove = (e: TouchEvent) => { if (press.current?.dragging || pinch.current) e.preventDefault(); };
+    // Without this the browser sends mouse events for the same tap to the dialog or menu that has just
+    // opened: they take the focus from the text field (no on-screen keyboard) and select words.
+    const onTouchEnd = (e: TouchEvent) => { if (opened.current && e.cancelable) e.preventDefault(); if (e.touches.length === 0) opened.current = false; };
     el.addEventListener('touchmove', onTouchMove, { passive: false });
-    return () => el.removeEventListener('touchmove', onTouchMove);
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    return () => { el.removeEventListener('touchmove', onTouchMove); el.removeEventListener('touchend', onTouchEnd); };
   }, []);
 
   const validGap = (g: Gap | null, id: string): Gap | null => {
@@ -250,6 +250,17 @@ export function DiagramView() {
     if (navigator.vibrate) { try { navigator.vibrate(15); } catch { /* ignore */ } }
   };
 
+  // Finger or Pencil held still: the menu opens at once. An element is picked up as well, so moving
+  // on without lifting closes the menu and drags it.
+  const hold = (p: PressState) => {
+    const store = useStore.getState();
+    p.menu = true;
+    opened.current = true;
+    if (p.hit?.t === 'el') startDrag(p);
+    else store.select(selectionOf(p.hit) ?? { t: 'root' });
+    store.openContextMenu({ x: p.x, y: p.y, touch: true });
+  };
+
   // ---------- comment pop-up while hovering a commented element or the diagram frame
   // ("Show comments?" mode, like the desktop tooltip)
   const [commentTip, setCommentTip] = useState<{ key: string; x: number; y: number; lines: string[] } | null>(null);
@@ -300,6 +311,7 @@ export function DiagramView() {
 
   const onPointerDown = (e: React.PointerEvent) => {
     hideCommentTip();
+    opened.current = false;
     const arb = arbitrator.current.onPointerDown(e.nativeEvent);
     if (arb.reject) {
       e.preventDefault();
@@ -317,7 +329,7 @@ export function DiagramView() {
       if (press.current?.timer) clearTimeout(press.current.timer);
       press.current = null;
       const [a, b] = [...pointers.current.values()];
-      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom };
+      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
       return;
     }
     if (pointers.current.size > 2) {
@@ -330,10 +342,7 @@ export function DiagramView() {
     const pt = toScene(e.clientX, e.clientY);
     const hit = hitTest(scene, pt.x, pt.y);
     const p: PressState = { pointerId: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, hit, dragging: false, timer: null, cancelled: false };
-    if (e.pointerType !== 'mouse' && hit?.t === 'el') {
-      const holdMs = e.pointerType === 'pen' ? PEN_HOLD_MS : LONG_PRESS_MS;
-      p.timer = window.setTimeout(() => { if (press.current === p && !p.cancelled) startDrag(p); }, holdMs);
-    }
+    if (e.pointerType !== 'mouse') p.timer = window.setTimeout(() => { if (press.current === p && !p.cancelled) hold(p); }, LONG_PRESS_MS);
     press.current = p;
   };
 
@@ -350,7 +359,13 @@ export function DiagramView() {
     if (pinch.current && pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch.current.dist > 0) zoomAt(pinch.current.zoom * (d / pinch.current.dist), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      // both fingers moving together scroll
+      const sc = scrollRef.current;
+      if (sc) { sc.scrollLeft -= cx - pinch.current.cx; sc.scrollTop -= cy - pinch.current.cy; }
+      pinch.current.cx = cx;
+      pinch.current.cy = cy;
+      if (pinch.current.dist > 0) zoomAt(pinch.current.zoom * (d / pinch.current.dist), cx, cy);
       return;
     }
     const p = press.current;
@@ -370,7 +385,10 @@ export function DiagramView() {
       }
       return;
     }
-    if (moved > 8) p.movedInDrag = true;
+    if (moved > 8 && !p.movedInDrag) {
+      p.movedInDrag = true;
+      if (p.menu) useStore.getState().openContextMenu(null);
+    }
     if (!p.movedInDrag) return;
     dragPt.current = { x: lastPt.x, y: lastPt.y };
     setGhost({ x: lastPt.x, y: lastPt.y });
@@ -405,14 +423,13 @@ export function DiagramView() {
     const store = useStore.getState();
     if (p.dragging) {
       if (!cancelled && gap && p.hit?.t === 'el' && p.movedInDrag) store.move(p.hit.id, { seq: gap.ref, index: gap.index });
-      else if (!cancelled && !p.movedInDrag && p.type !== 'mouse') store.openContextMenu({ x: e.clientX, y: e.clientY });
       setDragId(null);
       setGap(null);
       setGhost(null);
       dragPt.current = null;
       return;
     }
-    if (cancelled || p.cancelled) return;
+    if (cancelled || p.cancelled || p.menu) return;
     const pt = toScene(e.clientX, e.clientY);
     const branchHead = hitBranchHead(p.hit, pt.x, pt.y);
     const sel: Selection = p.hit?.t === 'el' && branchHead >= 0
@@ -421,12 +438,14 @@ export function DiagramView() {
     const now = Date.now();
     const isDouble = now - lastTap.current.time < 400 && sameSelection(lastTap.current.sel, sel);
     lastTap.current = { time: now, sel };
-    if (e.shiftKey && sel?.t === 'el' && sel.branchHead === undefined) {
+    if ((e.shiftKey || store.rangePick) && sel?.t === 'el') {
       store.selectRangeTo(sel.id);
     } else {
       store.select(sel);
     }
-    if (isDouble) {
+    if (store.rangePick) useStore.setState({ rangePick: false, message: null });
+    else if (isDouble) {
+      opened.current = e.pointerType !== 'mouse';
       if (sel?.t === 'el') store.openEditor({ t: 'el', id: sel.id, isNew: false });
       else if (e.pointerType === 'pen') store.openQuickDish({ x: e.clientX, y: e.clientY });
       else if (sel?.t === 'root') store.openEditor({ t: 'root' });
@@ -599,10 +618,12 @@ export function DiagramView() {
           try { sc.setPointerCapture(e.pointerId); } catch { /* ignore */ }
           return;
         }
-        if (onDesk) useStore.getState().select(null);
+        // a finger on the desk beside the diagram: same gestures (hold, two-finger tap, pinch)
+        if (onDesk) onPointerDown(e);
       }}
       onPointerMove={(e) => {
         const pn = pan.current;
+        if (!pn && e.target === scrollRef.current && e.pointerType !== 'mouse') onPointerMove(e);
         if (!pn || pn.id !== e.pointerId) return;
         const dx = e.clientX - pn.x, dy = e.clientY - pn.y;
         if (!pn.moved && Math.hypot(dx, dy) < 4) return;
@@ -613,12 +634,13 @@ export function DiagramView() {
       }}
       onPointerUp={(e) => {
         const pn = pan.current;
+        if (!pn && e.target === scrollRef.current) finish(e, false);
         if (!pn || pn.id !== e.pointerId) return;
         pan.current = null;
         setPanning(false);
         if (!pn.moved && e.target === scrollRef.current) useStore.getState().select(null);
       }}
-      onPointerCancel={() => { pan.current = null; setPanning(false); }}
+      onPointerCancel={(e) => { if (e.target === scrollRef.current) finish(e, true); pan.current = null; setPanning(false); }}
       onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}
       onScroll={() => { if (tipKey.current) hideCommentTip(); }}>
       <div
@@ -726,118 +748,6 @@ function QuickDish({ point }: { point: { x: number; y: number } }) {
           <button type="button" className="tool" title={t('delete')} aria-label={t('delete')} disabled={!hasEl}
             onClick={() => { close(); actions.remove(); }}><Icon name="delete" /></button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Interactive 2D Arranger Board (Phase 3b):
- * Displays all open diagrams as movable, pinnable cards on a free-form surface with .arrz/.arr export.
- */
-function ArrangerBoard({ engine, dark }: { engine: ReturnType<typeof createLayoutEngine>; dark: boolean }) {
-  const s = useStore();
-  const t = useTranslator(usePrefs((p) => p.lang));
-  const docs = s.allDocs();
-  const dragRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
-
-  // one frame per arrangement group around its cards (desktop Group.draw), measured after layout
-  const canvasRef = useRef<HTMLDivElement>(null);
-  // measure again only when a card moves, changes its group or its diagram (not on every render)
-  const layoutKey = docs.map((d) => `${d.id}:${d.x}:${d.y}:${s.groups[d.id] ?? ''}:${diagramVersion(d.diagram)}`).join('|');
-  const [frames, setFrames] = useState<{ name: string; x: number; y: number; w: number; h: number }[]>([]);
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const box = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
-    canvas.querySelectorAll<HTMLElement>('.arr-card[data-group]').forEach((el) => {
-      const g = el.dataset.group!;
-      const b = box.get(g) ?? { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-      b.x0 = Math.min(b.x0, el.offsetLeft); b.y0 = Math.min(b.y0, el.offsetTop);
-      b.x1 = Math.max(b.x1, el.offsetLeft + el.offsetWidth); b.y1 = Math.max(b.y1, el.offsetTop + el.offsetHeight);
-      box.set(g, b);
-    });
-    const PAD = 12;
-    const next = [...box].map(([name, b]) => {
-      const x = Math.max(0, b.x0 - PAD), y = Math.max(0, b.y0 - PAD - 18);
-      return { name, x, y, w: b.x1 + PAD - x, h: b.y1 + PAD - y };
-    });
-    setFrames((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-  }, [layoutKey, dark]);
-
-  return (
-    <div
-      className="arranger-board-wrap"
-      onPointerMove={(e) => {
-        const dr = dragRef.current;
-        if (!dr) return;
-        s.moveDocCard(dr.id, dr.origX + (e.clientX - dr.startX), dr.origY + (e.clientY - dr.startY));
-      }}
-      onPointerUp={() => { dragRef.current = null; }}
-      onPointerCancel={() => { dragRef.current = null; }}
-    >
-      <div className="arranger-board-toolbar">
-        <strong>{t('arrangerBoard')} ({docs.length})</strong>
-        <button type="button" className="btn small" onClick={actions.newDiagram}>+ {t('newDiagram')}</button>
-        <button type="button" className="btn small" onClick={() => void actions.open()}>{t('open')}</button>
-        <button type="button" className="btn small" onClick={s.autoLayoutDocs}>{t('autoLayout')}</button>
-        <button type="button" className="btn small" onClick={actions.exportArrz}>.arrz</button>
-        <button type="button" className="btn small" onClick={actions.exportArr}>.arr</button>
-        <button type="button" className="btn small primary" onClick={() => s.setViewMode('editor')}>{t('backToEditor')}</button>
-      </div>
-      <div className="arranger-board-canvas" ref={canvasRef}>
-        {frames.map((f) => (
-          <div key={'grp-' + f.name} className="arr-group-frame" style={{ left: f.x, top: f.y, width: f.w, height: f.h }} aria-hidden="true">
-            <span>{f.name}</span>
-          </div>
-        ))}
-        {docs.map((doc) => {
-          const sig = parseSignature(doc.diagram);
-          const sc = engine.layout(doc.diagram);
-          const scale = Math.min(0.75, Math.max(0.35, 260 / Math.max(sc.width, 1)));
-          const svg = sceneToSvg(sc, { scale, theme: dark ? 'dark' : 'light' });
-          const x = doc.x ?? 32;
-          const y = doc.y ?? 32;
-          return (
-            <div
-              key={doc.id}
-              className={'arr-card' + (doc.active ? ' active' : '') + (doc.pinned ? ' pinned' : '')}
-              data-group={s.groups[doc.id]}
-              style={{ left: x, top: y }}
-              onClick={() => s.switchDoc(doc.id)}
-              onDoubleClick={() => { s.switchDoc(doc.id); s.setViewMode('editor'); }}
-            >
-              <div
-                className="arr-card-head"
-                onPointerDown={(e) => {
-                  if (doc.pinned) return;
-                  e.stopPropagation();
-                  dragRef.current = { id: doc.id, startX: e.clientX, startY: e.clientY, origX: x, origY: y };
-                }}
-              >
-                <span className={'arr-icon ' + doc.diagram.diagramType} aria-hidden="true" />
-                <span className="arr-card-title">{sig.name}{doc.dirty ? ' •' : ''}</span>
-                <button
-                  type="button"
-                  className="btn small"
-                  title={doc.pinned ? t('pinned') : t('pin')}
-                  onClick={(e) => { e.stopPropagation(); s.togglePinDoc(doc.id); }}
-                >
-                  {doc.pinned ? t('pinned') : t('pin')}
-                </button>
-                <button
-                  type="button"
-                  className="btn small"
-                  title={t('edit')}
-                  onClick={(e) => { e.stopPropagation(); s.switchDoc(doc.id); s.setViewMode('editor'); }}
-                >
-                  {t('edit').replace(/\s*\.\.\.$/, '')}
-                </button>
-              </div>
-              <div className="arr-card-body" dangerouslySetInnerHTML={{ __html: svg }} />
-            </div>
-          );
-        })}
       </div>
     </div>
   );

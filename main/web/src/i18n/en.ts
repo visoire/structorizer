@@ -178,6 +178,12 @@ export const en = {
   breakLinesNone: 'No line had to be changed.',
 
   // --- arranger (web.12) ---
+  boardSelect: 'Select several', boardArrows: 'Dependency arrows', boardPng: 'Board as PNG', boardSvg: 'Board as SVG', boardPrint: 'Print board ...',
+  groupSelection: 'Group selection ...', groupInfo: 'Group info ...', groupShowFrame: 'Show frame on the board', groupMembers: 'Diagrams of the group',
+  groupRemoveMember: 'Remove from this group', groupOutside: 'Needed diagrams outside the group', groupMissing: 'Needed, but not open',
+  groupComplete: 'All called subroutines and included diagrams are in the group.', groupCongruent: 'A group with exactly these diagrams exists already:',
+  sigConflict: 'Open more than once with the same signature', sigConflictSave: 'These signatures are ambiguous in the arrangement. Save it anyway?',
+  moreActions: 'More ...',
 
   // --- translator and tools (web.12) ---
   translator: 'Translator ...', trNew: 'New language ...',
@@ -190,6 +196,7 @@ export const en = {
   trDots: 'Not saved: the text must end with ...', trImported: 'Texts imported', trSkipped: 'skipped', trBadFile: 'This is no translation file.',
 
   // --- touch (web.12) ---
+  selectUpTo: 'Select up to ...', selectUpToHint: 'Tap the last element of the selection.',
 
   // executor additions (web.12)
   breakTrigger: 'Specify break trigger ...', breakTriggerCount: 'Stop at pass number',

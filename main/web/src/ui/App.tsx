@@ -8,11 +8,13 @@ import { useExecStore } from '../store/execStore';
 import { resolvedTheme, usePrefs } from '../store/prefsStore';
 import appIcon from '../assets/app-icon.png';
 import { actions } from './actions';
+import { boardActions, boardKey, prepareBoardPrint } from './boardActions';
 import { ContextMenu, Dialogs } from './Dialogs';
 import { DiagramView } from './DiagramView';
 import { DiagramEditor, ElementEditor } from './ElementEditor';
 import { ExecutorPanel } from './ExecutorPanel';
 import { clearPrintArea, loadSession, preparePrintArea, saveSession } from './exporters';
+import { HoldTip } from './HoldTip';
 import { Icon, KindIcon } from './icons';
 import { applyUiFont } from './fonts';
 import { bindVisualViewport } from './ipad';
@@ -34,11 +36,11 @@ const ALT_CODE_INSERT: Record<string, ElementKind> = {
   Digit6: 'repeat', Digit7: 'forever', Digit8: 'call', Digit9: 'jump', Digit0: 'parallel', Minus: 'try',
 };
 
-function ToolButton({ label, onClick, disabled, children, pressed }: {
-  label: string; onClick: (e: React.MouseEvent) => void; disabled?: boolean; children: React.ReactNode; pressed?: boolean;
+function ToolButton({ label, onClick, disabled, children, pressed, className = '' }: {
+  className?: string; label: string; onClick: (e: React.MouseEvent) => void; disabled?: boolean; children: React.ReactNode; pressed?: boolean;
 }) {
   return (
-    <button type="button" className="tool" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`tool ${className}`.trim()} title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   );
@@ -77,25 +79,25 @@ export function App() {
     // on tablets and phones the side panel overlays the diagram: start with it closed
     if (window.innerWidth < 1100 && usePrefs.getState().panelOpen) usePrefs.getState().set({ panelOpen: false });
     const session = loadSession();
-    if (session) useStore.getState().restoreSession(session.docs, session.active);
+    if (session) useStore.getState().restoreSession(session.docs, session.active, session.groupStyles);
     setRestored(true);
   }, []);
   useEffect(() => {
     if (!restored) return;
     const h = setTimeout(() => {
-      const { groups } = useStore.getState();
+      const { groups, groupStyles } = useStore.getState();
       const docs = useStore.getState().allDocs();
-      setStorageOk(saveSession(docs.map((d) => ({ diagram: d.diagram, fileName: d.fileName, group: groups[d.id], x: d.x, y: d.y, pinned: d.pinned })), 0));
+      setStorageOk(saveSession(docs.map((d) => ({ diagram: d.diagram, fileName: d.fileName, groups: groups[d.id], x: d.x, y: d.y, pinned: d.pinned })), 0, groupStyles));
     }, 800);
     return () => clearTimeout(h);
-  }, [s.diagram, s.docs, s.fileName, s.groups, s.activeX, s.activeY, s.activePinned, restored]);
+  }, [s.diagram, s.docs, s.fileName, s.groups, s.groupStyles, s.activeX, s.activeY, s.activePinned, restored]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (!anyDirty(useStore.getState())) return;
       e.preventDefault();
       e.returnValue = '';
     };
-    const onBeforePrint = () => { preparePrintArea(useStore.getState().diagram); };
+    const onBeforePrint = () => { if (!prepareBoardPrint()) preparePrintArea(useStore.getState().diagram); };
     const onAfterPrint = () => { clearPrintArea(); };
     window.addEventListener('beforeunload', warn);
     window.addEventListener('beforeprint', onBeforePrint);
@@ -160,6 +162,7 @@ export function App() {
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key;
       const lower = k.length === 1 ? k.toLowerCase() : k;
+      if (st.viewMode === 'arranger' && boardKey(e)) { e.preventDefault(); return; }
       let handled = true;
       if (!ctrl && !e.altKey && KEY_INSERT[k]) actions.insert(KEY_INSERT[k], e.shiftKey);
       else if (ctrl && !e.altKey && CTRL_KEY_INSERT[k]) actions.insert(CTRL_KEY_INSERT[k], e.shiftKey);
@@ -179,6 +182,7 @@ export function App() {
       else if (ctrl && lower === 'n') actions.newDiagram();
       else if (ctrl && lower === 'e') void actions.exportPicture('png');
       else if (ctrl && lower === 'p') actions.print();
+      else if (ctrl && lower === 'g') boardActions.groupSelection();
       else if (ctrl && lower === 'f') actions.find();
       else if (ctrl && lower === 't') actions.transmute();
       else if (ctrl && lower === 'k') st.openQuickDish(st.quickDish ? null : { x: window.innerWidth / 2, y: window.innerHeight / 2 });
@@ -277,9 +281,9 @@ export function App() {
             </div><span className="group-label">{t('grpEdit')}</span></div>
           )}
           <div className="tool-group push"><div className="tool-row">
-            <ToolButton label={t('zoomOut')} onClick={actions.zoomOut}><Icon name="zoomOut" /></ToolButton>
+            <ToolButton className="zoom-step" label={t('zoomOut')} onClick={actions.zoomOut}><Icon name="zoomOut" /></ToolButton>
             <button type="button" className="zoom-label" title={t('zoomReset')} onClick={actions.zoomReset}>{Math.round(s.zoom * 100)}%</button>
-            <ToolButton label={t('zoomIn')} onClick={actions.zoomIn}><Icon name="zoomIn" /></ToolButton>
+            <ToolButton className="zoom-step" label={t('zoomIn')} onClick={actions.zoomIn}><Icon name="zoomIn" /></ToolButton>
             <ToolButton label={t('zoomFit')} onClick={actions.zoomFit}><Icon name="zoomFit" /></ToolButton>
           </div><span className="group-label">{t('grpView')}</span></div>
         </div>
@@ -309,6 +313,7 @@ export function App() {
         <DiagramEditor />
         <Dialogs />
         <ContextMenu />
+        <HoldTip />
 
         {dropActive && (
           <div className="drop-overlay" aria-live="polite">

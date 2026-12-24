@@ -8,9 +8,12 @@ import { usePrefs, type ExecPosition, type PanelPosition, type Theme } from '../
 import appIcon from '../assets/app-icon.png';
 import { actions, subTargets } from './actions';
 import { APP_VERSION, STRUCTORIZER_VERSION, clearLocalData } from './exporters';
+import { DISH_KINDS } from './DiagramView';
 import { Modal } from './ElementEditor';
+import { KindIcon } from './icons';
 import { InstallDialog } from './InstallTip';
 import { BreakLinesDialog, EditSubDialog, OutsourceDialog } from './EditorDialogs';
+import { GroupDialog } from './GroupDialogs';
 import { INSERT_KEYS, useMenus } from './MenuBar';
 import { AnalyserDialog, BreakTriggerDialog, FilesDialog } from './ToolDialogs';
 import { FONT_IDS, fontStack, type FontId } from './fonts';
@@ -305,51 +308,10 @@ function AboutDialog() {
   );
 }
 
-// ------------------------------------------------------------------ Arrangement group (assign / rename)
-
-function GroupDialog() {
-  const s = useStore();
-  const t = useTranslator(usePrefs((p) => p.lang));
-  const g = s.groupDialog!;
-  const names = [...new Set(Object.values(s.groups))].sort((a, b) => a.localeCompare(b));
-  const current = g.mode === 'assign' ? s.groups[g.docId] ?? '' : g.group;
-  const [name, setName] = useState(current);
-  const [error, setError] = useState('');
-  const close = () => s.openGroupDialog(null);
-  const apply = (value = name) => {
-    const err = actions.checkGroupName(value, g.mode === 'rename' ? g.group : null);
-    if (err !== null) { setError(err); return; }
-    if (g.mode === 'assign') s.setDocGroup(g.docId, value);
-    else if (value.trim()) s.renameGroup(g.group, value);
-    close();
-  };
-  return (
-    <Modal title={g.mode === 'assign' ? t('groupAssign').replace(/\s*\.\.\.$/, '') : t('groupRename')}
-      onClose={close} cancelLabel={t('cancel')} okLabel={t('ok')} onOk={() => apply()}>
-      {g.mode === 'assign' && (
-        <div className="group-choices" role="radiogroup" aria-label={t('groupAssign')}>
-          <button type="button" role="radio" aria-checked={current === ''} className={'btn' + (current === '' ? ' on' : '')}
-            onClick={() => apply('')}>{t('groupNone')}</button>
-          {names.map((n) => (
-            <button key={n} type="button" role="radio" aria-checked={current === n} className={'btn' + (current === n ? ' on' : '')}
-              onClick={() => apply(n)}>{n}</button>
-          ))}
-        </div>
-      )}
-      <label className="field"><span>{g.mode === 'assign' ? t('groupNew') : t('groupRenamePrompt')}</span>
-        <input type="text" value={name} spellCheck={false} autoFocus={g.mode === 'rename'}
-          onChange={(e) => { setName(e.target.value); setError(''); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } }} /></label>
-      {error && <p className="hint editor-warn" role="alert">{error}</p>}
-      {g.mode === 'assign' && <p className="hint small">{t('groupPrompt')}</p>}
-    </Modal>
-  );
-}
-
 export function Dialogs() {
   const dialog = useStore((s) => s.dialog);
   const groupDialog = useStore((s) => s.groupDialog);
-  if (groupDialog) return <GroupDialog key={JSON.stringify(groupDialog)} />;
+  if (groupDialog) return <GroupDialog key={JSON.stringify(groupDialog)} g={groupDialog} />;
   switch (dialog) {
     case 'prefs': return <PrefsDialog />;
     case 'find': return <FindDialog />;
@@ -374,7 +336,7 @@ export function Dialogs() {
  * Places a popup at the pointer so it always fits: it opens upwards/leftwards when there is no
  * room below/right and scrolls inside when even the full visual viewport is too short.
  */
-function useFitPopup(anchor: { x: number; y: number } | null) {
+export function useFitPopup(anchor: { x: number; y: number } | null) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ left: number; top: number; maxH: number } | null>(null);
   useLayoutEffect(() => {
@@ -411,23 +373,35 @@ export function ContextMenu() {
   if (!pos) return null;
   const el = s.selection?.t === 'el' ? findById(s.diagram, s.selection.id)?.el ?? null : null;
   const close = () => s.openContextMenu(null);
-  const item = (label: string, fn: () => void, disabled = false) => (
+  // for touch only what is possible: keeps the menu with its tall rows short
+  const item = (label: string, fn: () => void, disabled = false) => !(disabled && pos.touch) && (
     <button type="button" role="menuitem" className="menu-item" disabled={disabled} onClick={() => { close(); fn(); }}>
       <span className="mi-label">{label}</span>
     </button>
   );
+  // Android sends its own contextmenu event while the finger that opened this menu is still down
+  const byTouch = (e: React.MouseEvent) => (e.nativeEvent as PointerEvent).pointerType === 'touch';
   return (
-    <div className="ctx-backdrop" onPointerDown={close} onContextMenu={(e) => { e.preventDefault(); close(); }}
+    <div className="ctx-backdrop" onPointerDown={close} onContextMenu={(e) => { e.preventDefault(); if (!byTouch(e)) close(); }}
       onWheel={close}>
       <div className="ctx-menu menu-list" role="menu" ref={popup.ref} style={popup.style}
         onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+        {pos.touch && (
+          <div className="ctx-kinds" role="group" aria-label={t('grpInsert')}>
+            {DISH_KINDS.map((k) => (
+              <button key={k} type="button" className="tool" title={t(`kind.${k}` as TKey)} aria-label={t(`kind.${k}` as TKey)}
+                onClick={() => { close(); actions.insert(k); }}><KindIcon kind={k} /></button>
+            ))}
+          </div>
+        )}
         {item(t('edit'), actions.editSelected)}
         {item(t('cut'), actions.cut, !el)}
         {item(t('copy'), actions.copy, !el)}
         {item(t('paste'), actions.paste, !s.clipboard)}
         {item(t('duplicate'), actions.duplicate, !el)}
         {item(t('delete'), actions.remove, !el)}
-        <hr />
+        {pos.touch && item(t('selectUpTo'), () => { useStore.setState({ rangePick: true }); s.notify(t('selectUpToHint'), 'info'); }, !el)}
+        {(el || !pos.touch) && <hr />}
         {item(t('moveUp'), actions.moveUp, !el)}
         {item(t('moveDown'), actions.moveDown, !el)}
         {item(t('transmute'), actions.transmute, !el)}

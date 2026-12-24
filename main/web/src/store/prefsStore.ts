@@ -32,6 +32,8 @@ export interface Prefs {
   analyserChecks: Record<string, boolean>;
   /** Draw warning triangles in the diagram. */
   analyserMarks: boolean;
+  /** Arrows between callers and subroutines/includables on the Arranger board. */
+  boardArrows: boolean;
   /** Progress of the hello-world tour (Analyser check A34). */
   tourStep: number;
   // side panel (Arranger index / Code preview) & Executor layout
@@ -83,6 +85,7 @@ export const DEFAULT_PREFS: Prefs = {
   analyserWarnings: true,
   analyserChecks: {},
   analyserMarks: true,
+  boardArrows: true,
   tourStep: 1,
   panelOpen: true,
   panelTab: 'code',
