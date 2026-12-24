@@ -790,43 +790,87 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
   background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.35); color: var(--text);
 }
 
-.arranger-board-wrap {
-  flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--canvas);
-}
+/* ================================================================ Arranger board and groups (web.12) */
+.arranger-board-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--desk); }
 .arranger-board-toolbar {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 12px;
   background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px;
 }
-.arranger-board-toolbar strong { margin-right: 6px; }
+.arranger-board-toolbar strong { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.arr-tool-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--border-strong); }
 .arranger-board-canvas {
-  position: relative; flex: 1; overflow: auto; min-height: 400px;
-  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
-  background-size: 20px 20px;
+  /* the empty board scrolls with a finger; cards and labels are dragged (touch-action below) */
+  position: relative; flex: 1; overflow: auto; min-height: 0; touch-action: pan-x pan-y; overscroll-behavior: contain;
+  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px); background-size: 20px 20px; background-attachment: local;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  --arrow: #475569;
 }
+:root[data-theme="dark"] .arranger-board-canvas { --arrow: #a3b0c2; }
+.arranger-board-canvas.selecting { touch-action: none; cursor: crosshair; }
+.arranger-board-canvas.dragging, .arranger-board-canvas.dragging * { cursor: grabbing !important; }
+.arr-extent { position: absolute; left: 0; top: 0; pointer-events: none; }
+.arr-card, .arr-group-frame, .arr-group-label, .arr-arrows { position: absolute; left: 0; top: 0; }
 .arr-card {
-  position: absolute; min-width: 220px; max-width: 520px;
-  background: var(--menu-bg); border: 1px solid var(--border-strong);
-  border-radius: var(--r-popup); box-shadow: var(--shadow-popup);
-  overflow: hidden; user-select: none; -webkit-user-select: none;
+  z-index: 1; display: flex; flex-direction: column; background: var(--menu-bg); border-radius: var(--r-menu);
+  box-shadow: 0 0 0 1px var(--border-strong), var(--shadow-page); overflow: hidden; cursor: grab; touch-action: none;
 }
-.arr-group-frame {
-  position: absolute; pointer-events: none; border: 1.5px dashed var(--app-border); border-radius: var(--r-dialog);
-  background: var(--app-soft);
-}
-.arr-group-frame span {
-  /* above the cards (z-index): a card placed close to the top must not hide the group name */
-  position: absolute; z-index: 3; left: 10px; top: 2px; font-size: 11px; font-weight: 650; color: var(--app-text);
-  padding: 0 4px; border-radius: 3px; background: var(--menu-bg);
-  white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis;
-}
-.arr-card.active { border-color: var(--app); box-shadow: 0 0 0 2px var(--app-checked), var(--shadow-popup); }
-.arr-card.pinned .arr-card-head { cursor: default; }
+.arr-card.pinned { cursor: default; touch-action: pan-x pan-y; }
+.arranger-board-canvas.selecting .arr-card { touch-action: none; }
+.arr-card.active { z-index: 2; box-shadow: 0 0 0 1.5px var(--app-dark), var(--shadow-popup); }
+.arr-card.selected { z-index: 2; box-shadow: 0 0 0 3px var(--app-dark), var(--shadow-popup); }
+.arr-card.dragged { z-index: 4; will-change: transform; box-shadow: 0 0 0 3px var(--app-dark), var(--shadow-dialog); }
+.arr-card:focus-visible { outline: 2px solid var(--info); outline-offset: 4px; }
 .arr-card-head {
-  display: flex; align-items: center; gap: 6px; padding: 5px 8px;
-  background: var(--panel); border-bottom: 1px solid var(--border); cursor: grab;
-  font-size: 12px; font-weight: 600;
+  height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 12px;
+  background: var(--panel); border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600;
 }
-.arr-card-head:active { cursor: grabbing; }
-.arr-card-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.arr-card-body { padding: 8px; overflow: auto; max-height: 360px; background: var(--canvas); }
-
+.arr-card.selected .arr-card-head { background: var(--app-checked); }
+.arr-card-title { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arr-card-head .icon-btn { margin-left: 0; width: 32px; height: 32px; flex: none; }
+.icon-btn.warn, .group-info-head.warn { color: var(--danger); }
+.arr-card-body { flex: 1; padding: 8px; overflow: hidden; pointer-events: none; }
+.arr-card-body svg { display: block; }
+.arr-group-frame {
+  pointer-events: none; box-sizing: border-box; border: 2px solid var(--g); border-radius: 10px;
+  background: color-mix(in srgb, var(--g) 7%, transparent);
+}
+.arr-group-label {
+  /* above the cards: a card close to the top must not hide the group name */
+  z-index: 3; display: flex; border-radius: 6px; background: var(--g); color: #fff; touch-action: none; cursor: grab;
+}
+.arr-group-label button { position: relative; border: 0; background: transparent; color: inherit; cursor: inherit; }
+.arr-group-label .name {
+  flex: 1; min-width: 0; padding: 0 0 0 8px; text-align: left; font-size: 12px; font-weight: 650;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.arr-group-label .info { width: 34px; padding: 0; display: grid; place-items: center; cursor: default; }
+.arr-group-label::before, .arr-group-label .info::before { content: ""; position: absolute; inset: -9px 0; } /* 44 px touch height */
+.arr-group-label .info::before { right: -10px; }
+.arr-group-label button:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; border-radius: 6px; }
+.arr-arrows { pointer-events: none; fill: none; stroke: var(--arrow); stroke-width: 1.75; stroke-linejoin: round; }
+.arr-arrows .halo { stroke: var(--desk); stroke-width: 5; }
+.arr-arrows .call .head { fill: var(--arrow); }
+.arr-arrows.faded { opacity: 0.4; }
+.arr-arrows.lit { z-index: 2; stroke: var(--info); stroke-width: 2.5; }
+.arr-arrows.lit .call .head { fill: var(--info); }
+.arr-band { position: absolute; z-index: 5; pointer-events: none; border: 1.5px solid var(--sel-line); background: var(--sel); border-radius: 2px; }
+.group-dot { display: inline-block; flex: none; width: 11px; height: 11px; border-radius: 3px; }
+.group-checks { margin-bottom: 10px; justify-items: start; }
+.group-info { list-style: none; margin: 0 0 10px; padding: 0; }
+.group-info li { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.group-info .icon-btn { margin-left: auto; }
+.group-info .arr-file ~ .icon-btn, .group-info .arr-file { margin-left: auto; }
+.group-info-head { margin: 10px 0 2px; font-size: 12px; }
+.group-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 9px; font-size: 11px; color: var(--text-dim); }
+.group-info-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.arr-group-head .group-dot { margin: 0 2px; }
+.arr-group li .warn { flex: none; display: inline-grid; place-items: center; width: 24px; color: var(--danger); }
+@media (pointer: coarse) {
+  .arranger-board-toolbar .btn.small { min-height: 44px; }
+  .arr-card-head { padding-right: 0; gap: 0; }
+  .arr-card-head .icon-btn { width: 40px; height: 44px; }
+  .arr-group-head .icon-btn, .arr-group-head .btn, .group-info .icon-btn { width: 44px; height: 44px; }
+  .group-info-actions .btn, .group-checks .btn { min-height: 44px; }
+  .group-checks .check { min-height: 44px; }
+  .group-colors .swatch { width: 44px; height: 44px; }
+}

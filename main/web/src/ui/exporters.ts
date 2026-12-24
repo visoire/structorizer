@@ -9,6 +9,8 @@ import { sceneToSvg } from '../core/render/svg';
 import { sceneToEmf } from '../core/render/emf';
 import { buildPdf } from '../core/render/pdf';
 import type { Diagram } from '../core/model';
+import type { SessionDoc } from '../store/diagramStore';
+import type { GroupStyle } from '../core/arrange';
 import { usePrefs } from '../store/prefsStore';
 import { applyDiagramFont } from './fonts';
 
@@ -172,21 +174,27 @@ export function addRecent(name: string, xml: string): void {
 const SESSION_KEY = 'structorizer-web:session';
 const OLD_KEY = 'structorizer-web:current';
 
-export function saveSession(docs: { diagram: Diagram; fileName: string | null; group?: string; x?: number; y?: number; pinned?: boolean }[], active: number): boolean {
+export interface Session { docs: SessionDoc[]; active: number; groupStyles?: Record<string, GroupStyle> }
+
+export function saveSession(docs: SessionDoc[], active: number, groupStyles: Record<string, GroupStyle> = {}): boolean {
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ active, docs: docs.map((d) => ({ xml: writeNsd(d.diagram, APP_VERSION), fileName: d.fileName, group: d.group, x: d.x, y: d.y, pinned: d.pinned || undefined })) }));
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      active, groupStyles,
+      docs: docs.map((d) => ({ xml: writeNsd(d.diagram, APP_VERSION), fileName: d.fileName, groups: d.groups, x: d.x, y: d.y, pinned: d.pinned || undefined })),
+    }));
     return true;
   } catch {
     return false;
   }
 }
 
-export function loadSession(): { docs: { diagram: Diagram; fileName: string | null; group?: string; x?: number; y?: number; pinned?: boolean }[]; active: number } | null {
+export function loadSession(): Session | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (raw) {
-      const s = JSON.parse(raw) as { active: number; docs: { xml: string; fileName: string | null; group?: string; x?: number; y?: number; pinned?: boolean }[] };
-      return { active: s.active, docs: s.docs.map((x) => ({ diagram: readNsd(x.xml).diagram, fileName: x.fileName, group: x.group, x: x.x, y: x.y, pinned: x.pinned })) };
+      const s = JSON.parse(raw) as Omit<Session, 'docs'> & { docs: (Omit<SessionDoc, 'diagram'> & { xml: string })[] };
+      // up to web.11 a diagram had one `group`; restoreSession takes both forms
+      return { active: s.active, groupStyles: s.groupStyles, docs: s.docs.map(({ xml, ...x }) => ({ ...x, diagram: readNsd(xml).diagram })) };
     }
     const old = localStorage.getItem(OLD_KEY); // version 0.1.0
     if (old) {
@@ -205,7 +213,7 @@ export function clearLocalData(): void {
 
 // ------------------------------------------------------------------ pictures
 
-async function svgToCanvas(svg: string, w: number, h: number, transparent = false): Promise<HTMLCanvasElement> {
+export async function svgToCanvas(svg: string, w: number, h: number, transparent = false): Promise<HTMLCanvasElement> {
   const img = new Image();
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
@@ -226,7 +234,7 @@ async function svgToCanvas(svg: string, w: number, h: number, transparent = fals
   }
 }
 
-const toBlob = (c: HTMLCanvasElement, type = 'image/png', q?: number) =>
+export const toBlob = (c: HTMLCanvasElement, type = 'image/png', q?: number) =>
   new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Encoding failed'))), type, q));
 
 export async function diagramPng(d: Diagram, scale = 2): Promise<Blob> {

@@ -166,10 +166,10 @@ describe('7 groups', () => {
     expect(Math.min(...st().allDocs().filter((d) => st().groups[d.id]).map((d) => d.y ?? 0))).toBeGreaterThanOrEqual(40);
     st().autoLayoutDocs();
     const docs = st().allDocs();
-    const libY = docs.filter((d) => st().groups[d.id] === 'Lib').map((d) => d.y!);
+    const libY = docs.filter((d) => st().groups[d.id]?.includes('Lib')).map((d) => d.y!);
     const restY = docs.filter((d) => !st().groups[d.id]).map((d) => d.y!);
     expect(Math.min(...restY)).toBeGreaterThan(Math.max(...libY));
-    const saved = docs.map((d) => ({ diagram: d.diagram, fileName: d.fileName, group: st().groups[d.id], x: d.x, y: d.y, pinned: d.pinned }));
+    const saved = docs.map((d) => ({ diagram: d.diagram, fileName: d.fileName, groups: st().groups[d.id], x: d.x, y: d.y, pinned: d.pinned }));
     st().restoreSession(saved, 0);
     expect(st().allDocs().map((d) => [d.x, d.y])).toEqual(docs.map((d) => [d.x, d.y]));
   });
@@ -181,7 +181,7 @@ describe('7 groups', () => {
     expect(st().groupCollapsed).toEqual({ B: true });
     st().select({ t: 'el', id: st().diagram.children[0].id });
     expect(st().outsource()).toBe(true);
-    expect(Object.values(st().groups)).toEqual(['B', 'B']);
+    expect(Object.values(st().groups)).toEqual([['B'], ['B']]);
     expect(safeFileName('Kurs 10/b: Test?')).toBe('Kurs 10_b_ Test_');
   });
 });

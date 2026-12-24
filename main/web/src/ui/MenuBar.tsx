@@ -10,6 +10,7 @@ import { useStore } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
 import { usePrefs } from '../store/prefsStore';
 import { actions } from './actions';
+import { boardActions } from './boardActions';
 import { getRecent } from './exporters';
 import { KindIcon } from './icons';
 
@@ -82,6 +83,14 @@ export function useMenus(): Menu[] {
               ],
             },
             { label: t('code'), items: LANGUAGES.map((l) => ({ label: `${l.name} ...`, action: () => actions.exportCode(l.id) })) },
+            {
+              label: t('arrangerBoard'),
+              items: [
+                { label: t('boardPng'), action: () => void boardActions.exportBoard('png') },
+                { label: t('boardSvg'), action: () => void boardActions.exportBoard('svg') },
+                { label: t('boardPrint'), action: boardActions.print },
+              ],
+            },
             { label: t('exportArrz'), action: actions.exportArrz },
             { label: t('exportArr'), action: actions.exportArr },
           ],
@@ -129,6 +138,8 @@ export function useMenus(): Menu[] {
         { label: t('showIndex'), shortcut: 'Shift+F3', checked: p.panelOpen && p.panelTab === 'index', action: () => actions.togglePanel('index') },
         { label: t('showPreview'), shortcut: 'Shift+F4', checked: p.panelOpen && p.panelTab === 'code', action: () => actions.togglePanel('code') },
         { label: t('arrangerBoard'), shortcut: 'Ctrl+Shift+A', checked: s.viewMode === 'arranger', action: actions.toggleArrangerBoard },
+        { label: t('boardArrows'), checked: p.boardArrows, action: () => p.toggle('boardArrows') },
+        { label: t('groupSelection'), shortcut: 'Ctrl+G', action: boardActions.groupSelection },
         SEP,
         { label: t('zoomIn'), shortcut: 'Ctrl++', action: actions.zoomIn },
         { label: t('zoomOut'), shortcut: 'Ctrl+-', action: actions.zoomOut },

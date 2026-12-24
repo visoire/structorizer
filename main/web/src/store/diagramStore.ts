@@ -8,6 +8,8 @@ import {
 import { getSeq, isInside, sameRef, slotsOf } from '../core/model/tree';
 import { mapSeq, replaceElement } from '../core/model/ops';
 import { newId } from '../core/model/ids';
+import { parseSignature } from '../core/lang/analyze';
+import { arrangeBlocks, GROUP_COLORS, LABEL_ROOM, type GroupStyle } from '../core/arrange';
 
 /** An open diagram that is not the active one (Arranger index). */
 export interface DocSlot {
@@ -39,6 +41,27 @@ export function selectedIds(sel: Selection): string[] {
 }
 
 const MAX_UNDO = 100;
+
+/** An open diagram as it is kept in the session; `group` is the single group of versions before web.12. */
+export interface SessionDoc {
+  diagram: Diagram; fileName: string | null; groups?: string[]; group?: string; x?: number; y?: number; pinned?: boolean;
+}
+type Groups = Record<string, string[]>;
+type GroupStyles = Record<string, GroupStyle>;
+
+/** Every group has a style: new names get the colour used least so far, styles of vanished groups go. */
+function stylesFor(groups: Groups, old: GroupStyles): GroupStyles {
+  const names = [...new Set(Object.values(groups).flat())];
+  const out: GroupStyles = {};
+  for (const n of names) if (/^#[0-9a-f]{6}$/i.test(old[n]?.color ?? '')) out[n] = old[n];
+  for (const n of names) {
+    if (out[n]) continue;
+    const uses = (c: string) => Object.values(out).filter((x) => x.color === c).length;
+    out[n] = { color: [...GROUP_COLORS].sort((a, b) => uses(a) - uses(b))[0] };
+  }
+  return out;
+}
+const withGroups = (groups: Groups, styles: GroupStyles) => ({ groups, groupStyles: stylesFor(groups, styles) });
 
 export interface EditorTarget { t: 'el'; id: string; isNew: boolean }
 
@@ -104,18 +127,31 @@ interface State {
   setViewMode: (m: ViewMode) => void;
   moveDocCard: (id: string, x: number, y: number) => void;
   togglePinDoc: (id: string) => void;
-  autoLayoutDocs: () => void;
+  /** Moves several cards at once (dragging a selection or a group); pinned ones stay. */
+  moveDocCards: (to: Record<string, { x: number; y: number }>) => void;
+  autoLayoutDocs: (sizeOf?: (d: Diagram) => { w: number; h: number }) => void;
+  duplicateDoc: (id: string) => void;
+  /** Cards selected on the Arranger board (not the selection inside a diagram). */
+  boardSel: string[];
+  setBoardSel: (ids: string[]) => void;
   allDocs: () => (DocSlot & { active: boolean; dirty: boolean })[];
-  restoreSession: (docs: { diagram: Diagram; fileName: string | null; group?: string; x?: number; y?: number; pinned?: boolean }[], active: number) => void;
-  // arrangement groups (desktop Arranger groups, basic): doc id -> group name, no entry = default group
-  groups: Record<string, string>;
+  restoreSession: (docs: SessionDoc[], active: number, groupStyles?: Record<string, GroupStyle>) => void;
+  // arrangement groups (desktop Arranger groups): doc id -> group names, no entry = default group
+  groups: Record<string, string[]>;
+  /** colour and frame visibility per group name */
+  groupStyles: Record<string, GroupStyle>;
+  setGroupStyle: (name: string, style: Partial<GroupStyle>) => void;
   /** collapsed groups in the Arranger index (kept here so a rename keeps it) */
   groupCollapsed: Record<string, boolean>;
   toggleGroupCollapsed: (name: string) => void;
-  /** the small group dialog: put a diagram into a group, or rename a group */
-  groupDialog: { mode: 'assign'; docId: string } | { mode: 'rename'; group: string } | null;
+  /** the group dialogs: groups of a diagram, a new group from a selection, rename, info with colour and frame */
+  groupDialog: { mode: 'assign'; docId: string } | { mode: 'new'; docIds: string[] } | { mode: 'rename'; group: string } | { mode: 'info'; group: string } | null;
   openGroupDialog: (d: State['groupDialog']) => void;
-  setDocGroup: (id: string, group: string | null) => void;
+  /** Puts a diagram into exactly these groups. */
+  setDocGroups: (id: string, groups: string[]) => void;
+  /** Adds diagrams to a group; their other groups stay. */
+  addToGroup: (ids: string[], group: string) => void;
+  removeFromGroup: (id: string, group: string) => void;
   renameGroup: (from: string, to: string) => void;
   dissolveGroup: (name: string) => void;
   // more desktop functions
@@ -161,6 +197,8 @@ export const useStore = create<State>((set, get) => ({
   viewMode: 'editor',
   docs: [],
   groups: {},
+  groupStyles: {},
+  boardSel: [],
   groupCollapsed: {},
   groupDialog: null,
   dialog: null,
@@ -459,10 +497,10 @@ export const useStore = create<State>((set, get) => ({
   openArrz: (entries, group) => {
     // room for the group label above the cards (desktop arrangements often start at y = 10)
     const minY = Math.min(...entries.map((e) => e.y));
-    const dy = group && minY < 40 ? 40 - minY : 0;
+    const dy = group && minY < LABEL_ROOM ? LABEL_ROOM - minY : 0;
     for (const entry of entries) {
       get().openDoc(entry.diagram, entry.fileName, { x: entry.x, y: entry.y + dy });
-      if (group) get().setDocGroup(get().activeId, group);
+      if (group) get().addToGroup([get().activeId], group);
     }
     if (entries.length > 1) {
       set({ viewMode: 'arranger' });
@@ -502,8 +540,9 @@ export const useStore = create<State>((set, get) => ({
   },
 
   closeDoc: (id) => {
+    get().setDocGroups(id, []);
     const s = get();
-    if (s.groups[id]) get().setDocGroup(id, null);
+    if (s.boardSel.includes(id)) set({ boardSel: s.boardSel.filter((x) => x !== id) });
     if (id !== s.activeId) { set({ docs: s.docs.filter((x) => x.id !== id) }); return; }
     const next = s.docs[s.docs.length - 1];
     if (!next) {
@@ -538,18 +577,16 @@ export const useStore = create<State>((set, get) => ({
 
   setViewMode: (viewMode) => set({ viewMode }),
 
-  moveDocCard: (id, x, y) => {
+  moveDocCard: (id, x, y) => get().moveDocCards({ [id]: { x, y } }),
+
+  moveDocCards: (to) => {
     const s = get();
-    const rx = Math.max(8, Math.round(x));
-    const ry = Math.max(8, Math.round(y));
-    if (id === s.activeId) {
-      if (s.activePinned) return;
-      set({ activeX: rx, activeY: ry });
-    } else {
-      set({
-        docs: s.docs.map((d) => (d.id === id && !d.pinned ? { ...d, x: rx, y: ry } : d)),
-      });
-    }
+    const at = (id: string) => ({ x: Math.max(8, Math.round(to[id].x)), y: Math.max(8, Math.round(to[id].y)) });
+    const own = to[s.activeId] && !s.activePinned ? at(s.activeId) : null;
+    set({
+      ...(own ? { activeX: own.x, activeY: own.y } : {}),
+      docs: s.docs.map((d) => (to[d.id] && !d.pinned ? { ...d, ...at(d.id) } : d)),
+    });
   },
 
   togglePinDoc: (id) => {
@@ -563,29 +600,44 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
-  autoLayoutDocs: () => {
+  autoLayoutDocs: (sizeOf = () => ({ w: 300, h: 230 })) => {
     const s = get();
     // one block of rows per group (named groups first, then the default group), so the frame of a
-    // group does not stretch over the cards of other groups
-    const names = [...new Set(Object.values(s.groups))].sort((a, b) => a.localeCompare(b));
-    const blocks = [...names.map((g) => s.allDocs().filter((d) => s.groups[d.id] === g)), s.allDocs().filter((d) => !s.groups[d.id])]
-      .filter((b) => b.length > 0);
-    const placed: { doc: ReturnType<State['allDocs']>[number]; x: number; y: number }[] = [];
-    let top = 48;
-    for (const block of blocks) {
-      block.forEach((doc, idx) => placed.push({ doc, x: 32 + (idx % 3) * 340, y: top + Math.floor(idx / 3) * 280 }));
-      top += Math.ceil(block.length / 3) * 280 + 48;
-    }
-    placed.forEach(({ doc, x, y }) => {
-      if (doc.id === s.activeId) {
-        if (!s.activePinned) set({ activeX: x, activeY: y });
-      } else {
-        set((st) => ({
-          docs: st.docs.map((d) => (d.id === doc.id && !d.pinned ? { ...d, x, y } : d)),
-        }));
-      }
-    });
+    // group does not stretch over the cards of other groups; diagrams of several groups follow the
+    // others of their first group in rows of their own, next to the block of the following group
+    const names = [...new Set(Object.values(s.groups).flat())].sort((a, b) => a.localeCompare(b));
+    const TYPE = { program: 0, sub: 1, includable: 2 } as const;
+    const all = s.allDocs().sort((a, b) => TYPE[a.diagram.diagramType] - TYPE[b.diagram.diagramType]
+      || parseSignature(a.diagram).name.localeCompare(parseSignature(b.diagram).name));
+    const groupsOf = (id: string) => names.filter((n) => s.groups[id]?.includes(n));
+    const blocks = [...names, ''].flatMap((g) => {
+      const list = all.filter((d) => (groupsOf(d.id)[0] ?? '') === g);
+      return [list.filter((d) => groupsOf(d.id).length < 2), list.filter((d) => groupsOf(d.id).length > 1)];
+    }).filter((b) => b.length > 0);
+    const placed = arrangeBlocks(blocks.map((b) => b.map((d) => sizeOf(d.diagram))));
+    s.moveDocCards(Object.fromEntries(blocks.flatMap((b, i) => b.map((d, j) => [d.id, placed[i][j]]))));
   },
+
+  duplicateDoc: (id) => {
+    const s = get();
+    const doc = s.allDocs().find((d) => d.id === id);
+    if (!doc) return;
+    // a copy with the same signature would be ambiguous for calls: it gets the next free name
+    const names = new Set(s.allDocs().map((d) => parseSignature(d.diagram).name));
+    const { name } = parseSignature(doc.diagram);
+    let n = 2;
+    while (names.has(`${name}${n}`)) n++;
+    const copy: Diagram = {
+      ...doc.diagram, id: newId(), children: doc.diagram.children.map(cloneWithNewIds),
+      text: doc.diagram.text.map((line, i) => (i === 0 ? line.replace(name, `${name}${n}`) : line)),
+    };
+    get().newDoc(copy, null, { x: (doc.x ?? 32) + 40, y: (doc.y ?? 32) + 40 });
+    // never saved: it counts as changed, so closing it asks first
+    set({ savedDiagram: doc.diagram, boardSel: [get().activeId] });
+    if (s.groups[id]) get().setDocGroups(get().activeId, s.groups[id]);
+  },
+
+  setBoardSel: (boardSel) => set({ boardSel }),
 
   allDocs: () => {
     const s = get();
@@ -614,30 +666,38 @@ export const useStore = create<State>((set, get) => ({
     ];
   },
 
-  restoreSession: (docs, active) => {
+  restoreSession: (docs, active, groupStyles = {}) => {
     if (docs.length === 0) return;
     const a = docs[Math.min(Math.max(0, active), docs.length - 1)];
     const ids = docs.map(() => newId());
-    const groups: Record<string, string> = {};
-    docs.forEach((x, i) => { if (x.group) groups[ids[i]] = x.group; });
+    const groups: Groups = {};
+    docs.forEach((x, i) => {
+      const names = x.groups ?? (x.group ? [x.group] : []);
+      if (names.length > 0) groups[ids[i]] = [...names];
+    });
     set({
       diagram: a.diagram, savedDiagram: a.diagram, fileName: a.fileName, past: [], future: [], selection: null,
       activeId: ids[docs.indexOf(a)],
       activeX: a.x ?? 32, activeY: a.y ?? 32, activePinned: !!a.pinned,
       docs: docs.map((x, i) => ({ x, id: ids[i] })).filter(({ x }) => x !== a)
         .map(({ x, id }) => ({ id, diagram: x.diagram, savedDiagram: x.diagram, fileName: x.fileName, past: [], future: [], x: x.x, y: x.y, pinned: x.pinned })),
-      groups,
+      boardSel: [],
+      ...withGroups(groups, groupStyles),
     });
   },
 
-  setDocGroup: (id, group) => {
-    const name = group?.trim();
-    set((s) => {
-      const groups = { ...s.groups };
-      if (name) groups[id] = name; else delete groups[id];
-      return { groups };
-    });
-  },
+  setDocGroups: (id, names) => set((s) => {
+    const groups = { ...s.groups };
+    const list = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+    if (list.length > 0) groups[id] = list; else delete groups[id];
+    return withGroups(groups, s.groupStyles);
+  }),
+
+  addToGroup: (ids, group) => { for (const id of ids) get().setDocGroups(id, [...(get().groups[id] ?? []), group]); },
+
+  removeFromGroup: (id, group) => get().setDocGroups(id, (get().groups[id] ?? []).filter((g) => g !== group)),
+
+  setGroupStyle: (name, style) => set((s) => (s.groupStyles[name] ? { groupStyles: { ...s.groupStyles, [name]: { ...s.groupStyles[name], ...style } } } : {})),
 
   renameGroup: (from, to) => {
     const name = to.trim();
@@ -645,7 +705,9 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       const groupCollapsed = { ...s.groupCollapsed };
       if (from in groupCollapsed) { groupCollapsed[name] = groupCollapsed[from]; delete groupCollapsed[from]; }
-      return { groups: Object.fromEntries(Object.entries(s.groups).map(([id, g]) => [id, g === from ? name : g])), groupCollapsed };
+      const groups = Object.fromEntries(Object.entries(s.groups).map(([id, g]) => [id, [...new Set(g.map((x) => (x === from ? name : x)))]]));
+      // the colour moves along, unless both groups are merged
+      return { ...withGroups(groups, { [name]: s.groupStyles[from], ...s.groupStyles }), groupCollapsed };
     });
   },
 
@@ -653,9 +715,7 @@ export const useStore = create<State>((set, get) => ({
 
   toggleGroupCollapsed: (name) => set((s) => ({ groupCollapsed: { ...s.groupCollapsed, [name]: !s.groupCollapsed[name] } })),
 
-  dissolveGroup: (name) => {
-    set((s) => ({ groups: Object.fromEntries(Object.entries(s.groups).filter(([, g]) => g !== name)) }));
-  },
+  dissolveGroup: (name) => { for (const id of Object.keys(get().groups)) get().removeFromGroup(id, name); },
 
   clearDiagram: () => {
     const { diagram, commit } = get();
@@ -741,8 +801,8 @@ export const useStore = create<State>((set, get) => ({
     const s = get();
     const subId = newId();
     set({ docs: [...s.docs, { id: subId, diagram: sub, savedDiagram: null, fileName: null, past: [], future: [] }] });
-    // the subroutine joins the group of its caller (desktop: same arrangement)
-    if (s.groups[s.activeId]) get().setDocGroup(subId, s.groups[s.activeId]);
+    // the subroutine joins the groups of its caller (desktop: same arrangement)
+    if (s.groups[s.activeId]) get().setDocGroups(subId, s.groups[s.activeId]);
     return true;
   },
 
