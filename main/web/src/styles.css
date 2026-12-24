@@ -838,7 +838,7 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
 .sub-choices .btn { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: auto; padding: 8px 12px; text-align: left; }
 .sub-choices code { overflow-wrap: anywhere; }
 .jump-item { display: inline-block; margin-right: 12px; }
-@media (pointer: coarse) { .sub-choices .btn { min-height: 44px; } }
+@media (pointer: coarse) { .sub-choices .btn, .modal .radio-row label, .modal label.check, .editor-warn label.check { min-height: 44px; } }
 
 /* ---------------------------------------------------------------- translator and tools (web.12) */
 .tr-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }

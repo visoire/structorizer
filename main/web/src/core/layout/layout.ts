@@ -136,7 +136,7 @@ export function createLayoutEngine(measure: MeasureFn, opts: LayoutOptions = {})
     });
     for (const r of out) {
       if (r.hint === undefined) continue;
-      const lines = seq.slice(r.index, r.index + r.count).flatMap((e) => e.text.filter((l) => l.trim() !== ''));
+      const lines = joinContinuedLines(seq.slice(r.index, r.index + r.count).flatMap((e) => e.text.filter((l) => l.trim() !== '')));
       r.hint = lines.length > 1 ? `${lines[0].trim()} ... (${lines.length})` : lines[0].trim();
     }
     return out;

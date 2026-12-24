@@ -152,7 +152,9 @@ export function DiagramView() {
     if (g.ref.owner !== 'root' && (g.ref.owner === id || isInside(d, id, g.ref.owner))) return null;
     // dropping right before or after itself changes nothing
     const own = findById(d, id);
-    if (own && sameRef(own.parentSeq, g.ref) && (g.index === own.index || g.index === own.index + 1)) return null;
+    const hit = sceneRef.current.hits.find((h) => h.t === 'el' && h.id === id);
+    const count = (hit?.t === 'el' && hit.ids?.length) || 1;
+    if (own && sameRef(own.parentSeq, g.ref) && g.index >= own.index && g.index <= own.index + count) return null;
     return g;
   };
 
