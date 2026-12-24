@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Interactive diagram: tap selects, double tap edits, drag (mouse) or long press (touch) moves, pinch zooms.
+// Interactive diagram: tap selects, double tap edits, mouse and Pencil drag directly.
+// Touch: hold opens the menu, hold and move drags the element, two fingers zoom and scroll.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createLayoutEngine, dropGap, hitBranchHead, hitTest, type Gap, type Hit, type Scene } from '../core/layout';
 import { analyseDiagram, parseSignature } from '../core/lang';
@@ -16,10 +17,9 @@ import { measure, viewLayoutOptions } from './exporters';
 import { Icon, KindIcon } from './icons';
 import { DishGeometry, getCoalescedPoints, HardwareFeatureDetector, TouchArbitrator } from './ipad';
 
-const LONG_PRESS_MS = 450;
-const PEN_HOLD_MS = 220;
+const LONG_PRESS_MS = 400;
 const DRAG_THRESHOLD = 6;
-const DISH_KINDS: ElementKind[] = ['instruction', 'alternative', 'case', 'for', 'while', 'repeat', 'forever', 'call', 'jump', 'parallel', 'try'];
+export const DISH_KINDS: ElementKind[] = ['instruction', 'alternative', 'case', 'for', 'while', 'repeat', 'forever', 'call', 'jump', 'parallel', 'try'];
 
 interface PressState {
   pointerId: number;
@@ -29,8 +29,10 @@ interface PressState {
   dragging: boolean;
   timer: number | null;
   cancelled: boolean;
-  /** moved after the drag started (otherwise a long press opens the context menu) */
+  /** moved after the drag started: the menu of the long press closes and the element is moved */
   movedInDrag?: boolean;
+  /** the long press opened the context menu */
+  menu?: boolean;
 }
 
 /**
@@ -108,9 +110,11 @@ export function DiagramView() {
   const hostRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const press = useRef<PressState | null>(null);
+  /** the current touch opened a dialog or the menu */
+  const opened = useRef(false);
   const lastTap = useRef<{ time: number; sel: Selection }>({ time: 0, sel: null });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ dist: number; zoom: number } | null>(null);
+  const pinch = useRef<{ dist: number; zoom: number; cx: number; cy: number } | null>(null);
   const arbitrator = useRef(new TouchArbitrator());
   const [dragId, setDragId] = useState<string | null>(null);
   const [gap, setGap] = useState<Gap | null>(null);
@@ -141,8 +145,12 @@ export function DiagramView() {
     const el = scrollRef.current;
     if (!el) return;
     const onTouchMove = (e: TouchEvent) => { if (press.current?.dragging || pinch.current) e.preventDefault(); };
+    // Without this the browser sends mouse events for the same tap to the dialog or menu that has just
+    // opened: they take the focus from the text field (no on-screen keyboard) and select words.
+    const onTouchEnd = (e: TouchEvent) => { if (opened.current && e.cancelable) e.preventDefault(); if (e.touches.length === 0) opened.current = false; };
     el.addEventListener('touchmove', onTouchMove, { passive: false });
-    return () => el.removeEventListener('touchmove', onTouchMove);
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    return () => { el.removeEventListener('touchmove', onTouchMove); el.removeEventListener('touchend', onTouchEnd); };
   }, []);
 
   const validGap = (g: Gap | null, id: string): Gap | null => {
@@ -247,6 +255,17 @@ export function DiagramView() {
     if (navigator.vibrate) { try { navigator.vibrate(15); } catch { /* ignore */ } }
   };
 
+  // Finger or Pencil held still: the menu opens at once. An element is picked up as well, so moving
+  // on without lifting closes the menu and drags it.
+  const hold = (p: PressState) => {
+    const store = useStore.getState();
+    p.menu = true;
+    opened.current = true;
+    if (p.hit?.t === 'el') startDrag(p);
+    else store.select(selectionOf(p.hit) ?? { t: 'root' });
+    store.openContextMenu({ x: p.x, y: p.y, touch: true });
+  };
+
   // ---------- comment pop-up while hovering a commented element or the diagram frame
   // ("Show comments?" mode, like the desktop tooltip)
   const [commentTip, setCommentTip] = useState<{ key: string; x: number; y: number; lines: string[] } | null>(null);
@@ -297,6 +316,7 @@ export function DiagramView() {
 
   const onPointerDown = (e: React.PointerEvent) => {
     hideCommentTip();
+    opened.current = false;
     const arb = arbitrator.current.onPointerDown(e.nativeEvent);
     if (arb.reject) {
       e.preventDefault();
@@ -314,7 +334,7 @@ export function DiagramView() {
       if (press.current?.timer) clearTimeout(press.current.timer);
       press.current = null;
       const [a, b] = [...pointers.current.values()];
-      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom };
+      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
       return;
     }
     if (pointers.current.size > 2) {
@@ -327,10 +347,7 @@ export function DiagramView() {
     const pt = toScene(e.clientX, e.clientY);
     const hit = hitTest(scene, pt.x, pt.y);
     const p: PressState = { pointerId: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, hit, dragging: false, timer: null, cancelled: false };
-    if (e.pointerType !== 'mouse' && hit?.t === 'el') {
-      const holdMs = e.pointerType === 'pen' ? PEN_HOLD_MS : LONG_PRESS_MS;
-      p.timer = window.setTimeout(() => { if (press.current === p && !p.cancelled) startDrag(p); }, holdMs);
-    }
+    if (e.pointerType !== 'mouse') p.timer = window.setTimeout(() => { if (press.current === p && !p.cancelled) hold(p); }, LONG_PRESS_MS);
     press.current = p;
   };
 
@@ -347,7 +364,13 @@ export function DiagramView() {
     if (pinch.current && pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch.current.dist > 0) zoomAt(pinch.current.zoom * (d / pinch.current.dist), (a.x + b.x) / 2, (a.y + b.y) / 2);
+      const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      // both fingers moving together scroll
+      const sc = scrollRef.current;
+      if (sc) { sc.scrollLeft -= cx - pinch.current.cx; sc.scrollTop -= cy - pinch.current.cy; }
+      pinch.current.cx = cx;
+      pinch.current.cy = cy;
+      if (pinch.current.dist > 0) zoomAt(pinch.current.zoom * (d / pinch.current.dist), cx, cy);
       return;
     }
     const p = press.current;
@@ -367,7 +390,10 @@ export function DiagramView() {
       }
       return;
     }
-    if (moved > 8) p.movedInDrag = true;
+    if (moved > 8 && !p.movedInDrag) {
+      p.movedInDrag = true;
+      if (p.menu) useStore.getState().openContextMenu(null);
+    }
     if (!p.movedInDrag) return;
     dragPt.current = { x: lastPt.x, y: lastPt.y };
     setGhost({ x: lastPt.x, y: lastPt.y });
@@ -402,14 +428,13 @@ export function DiagramView() {
     const store = useStore.getState();
     if (p.dragging) {
       if (!cancelled && gap && p.hit?.t === 'el' && p.movedInDrag) store.move(p.hit.id, { seq: gap.ref, index: gap.index });
-      else if (!cancelled && !p.movedInDrag && p.type !== 'mouse') store.openContextMenu({ x: e.clientX, y: e.clientY });
       setDragId(null);
       setGap(null);
       setGhost(null);
       dragPt.current = null;
       return;
     }
-    if (cancelled || p.cancelled) return;
+    if (cancelled || p.cancelled || p.menu) return;
     const pt = toScene(e.clientX, e.clientY);
     const branchHead = hitBranchHead(p.hit, pt.x, pt.y);
     const sel: Selection = p.hit?.t === 'el' && branchHead >= 0
@@ -418,12 +443,14 @@ export function DiagramView() {
     const now = Date.now();
     const isDouble = now - lastTap.current.time < 400 && sameSelection(lastTap.current.sel, sel);
     lastTap.current = { time: now, sel };
-    if (e.shiftKey && sel?.t === 'el' && sel.branchHead === undefined) {
+    if ((e.shiftKey || store.rangePick) && sel?.t === 'el') {
       store.selectRangeTo(sel.id);
     } else {
       store.select(sel);
     }
-    if (isDouble) {
+    if (store.rangePick) useStore.setState({ rangePick: false, message: null });
+    else if (isDouble) {
+      opened.current = e.pointerType !== 'mouse';
       if (sel?.t === 'el') store.openEditor({ t: 'el', id: sel.id, isNew: false });
       else if (e.pointerType === 'pen') store.openQuickDish({ x: e.clientX, y: e.clientY });
       else if (sel?.t === 'root') store.openEditor({ t: 'root' });
@@ -596,10 +623,12 @@ export function DiagramView() {
           try { sc.setPointerCapture(e.pointerId); } catch { /* ignore */ }
           return;
         }
-        if (onDesk) useStore.getState().select(null);
+        // a finger on the desk beside the diagram: same gestures (hold, two-finger tap, pinch)
+        if (onDesk) onPointerDown(e);
       }}
       onPointerMove={(e) => {
         const pn = pan.current;
+        if (!pn && e.target === scrollRef.current && e.pointerType !== 'mouse') onPointerMove(e);
         if (!pn || pn.id !== e.pointerId) return;
         const dx = e.clientX - pn.x, dy = e.clientY - pn.y;
         if (!pn.moved && Math.hypot(dx, dy) < 4) return;
@@ -610,12 +639,13 @@ export function DiagramView() {
       }}
       onPointerUp={(e) => {
         const pn = pan.current;
+        if (!pn && e.target === scrollRef.current) finish(e, false);
         if (!pn || pn.id !== e.pointerId) return;
         pan.current = null;
         setPanning(false);
         if (!pn.moved && e.target === scrollRef.current) useStore.getState().select(null);
       }}
-      onPointerCancel={() => { pan.current = null; setPanning(false); }}
+      onPointerCancel={(e) => { if (e.target === scrollRef.current) finish(e, true); pan.current = null; setPanning(false); }}
       onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}
       onScroll={() => { if (tipKey.current) hideCommentTip(); }}>
       <div

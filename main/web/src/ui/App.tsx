@@ -13,6 +13,7 @@ import { DiagramView } from './DiagramView';
 import { DiagramEditor, ElementEditor } from './ElementEditor';
 import { ExecutorPanel } from './ExecutorPanel';
 import { clearPrintArea, loadSession, preparePrintArea, saveSession } from './exporters';
+import { HoldTip } from './HoldTip';
 import { Icon, KindIcon } from './icons';
 import { applyUiFont } from './fonts';
 import { bindVisualViewport } from './ipad';
@@ -34,11 +35,11 @@ const ALT_CODE_INSERT: Record<string, ElementKind> = {
   Digit6: 'repeat', Digit7: 'forever', Digit8: 'call', Digit9: 'jump', Digit0: 'parallel', Minus: 'try',
 };
 
-function ToolButton({ label, onClick, disabled, children, pressed }: {
-  label: string; onClick: (e: React.MouseEvent) => void; disabled?: boolean; children: React.ReactNode; pressed?: boolean;
+function ToolButton({ label, onClick, disabled, children, pressed, className = '' }: {
+  className?: string; label: string; onClick: (e: React.MouseEvent) => void; disabled?: boolean; children: React.ReactNode; pressed?: boolean;
 }) {
   return (
-    <button type="button" className="tool" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`tool ${className}`.trim()} title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   );
@@ -276,9 +277,9 @@ export function App() {
             </div><span className="group-label">{t('grpEdit')}</span></div>
           )}
           <div className="tool-group push"><div className="tool-row">
-            <ToolButton label={t('zoomOut')} onClick={actions.zoomOut}><Icon name="zoomOut" /></ToolButton>
+            <ToolButton className="zoom-step" label={t('zoomOut')} onClick={actions.zoomOut}><Icon name="zoomOut" /></ToolButton>
             <button type="button" className="zoom-label" title={t('zoomReset')} onClick={actions.zoomReset}>{Math.round(s.zoom * 100)}%</button>
-            <ToolButton label={t('zoomIn')} onClick={actions.zoomIn}><Icon name="zoomIn" /></ToolButton>
+            <ToolButton className="zoom-step" label={t('zoomIn')} onClick={actions.zoomIn}><Icon name="zoomIn" /></ToolButton>
             <ToolButton label={t('zoomFit')} onClick={actions.zoomFit}><Icon name="zoomFit" /></ToolButton>
           </div><span className="group-label">{t('grpView')}</span></div>
         </div>
@@ -308,6 +309,7 @@ export function App() {
         <DiagramEditor />
         <Dialogs />
         <ContextMenu />
+        <HoldTip />
 
         {dropActive && (
           <div className="drop-overlay" aria-live="polite">

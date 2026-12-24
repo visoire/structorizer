@@ -177,6 +177,7 @@ export const en = {
   trDots: 'Not saved: the text must end with ...', trImported: 'Texts imported', trSkipped: 'skipped', trBadFile: 'This is no translation file.',
 
   // --- touch (web.12) ---
+  selectUpTo: 'Select up to ...', selectUpToHint: 'Tap the last element of the selection.',
 
   // executor additions (web.12)
   breakTrigger: 'Specify break trigger ...', breakTriggerCount: 'Stop at pass number',

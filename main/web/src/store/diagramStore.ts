@@ -61,7 +61,10 @@ interface State {
   viewMode: ViewMode;
   docs: DocSlot[];
   dialog: DialogName;
-  contextMenu: { x: number; y: number } | null;
+  /** `touch`: opened by holding a finger or the Pencil, shows the element icons as well */
+  contextMenu: { x: number; y: number; touch?: boolean } | null;
+  /** the next tap on an element extends the selection up to it (touch has no Shift key) */
+  rangePick: boolean;
   quickDish: { x: number; y: number } | null;
   /** Incremented to ask the view to fit the diagram into the window. */
   fitTick: number;
@@ -123,7 +126,7 @@ interface State {
   transmute: () => boolean;
   outsource: () => boolean;
   setDialog: (d: DialogName) => void;
-  openContextMenu: (pos: { x: number; y: number } | null) => void;
+  openContextMenu: (at: State['contextMenu']) => void;
   openQuickDish: (pos: { x: number; y: number } | null) => void;
   requestFit: () => void;
   setInsertBefore: (b: boolean) => void;
@@ -165,6 +168,7 @@ export const useStore = create<State>((set, get) => ({
   groupDialog: null,
   dialog: null,
   contextMenu: null,
+  rangePick: false,
   quickDish: null,
   fitTick: 0,
   insertBefore: false,
@@ -221,6 +225,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   selectRangeTo: (targetId) => {
+    set({ rangePick: false });
     const { diagram, selection } = get();
     if (selection?.t === 'el') {
       const anchor = findById(diagram, selection.anchorId ?? selection.id);

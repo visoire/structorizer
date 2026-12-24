@@ -8,7 +8,9 @@ import { usePrefs, type ExecPosition, type PanelPosition, type Theme } from '../
 import appIcon from '../assets/app-icon.png';
 import { actions } from './actions';
 import { APP_VERSION, STRUCTORIZER_VERSION, clearLocalData } from './exporters';
+import { DISH_KINDS } from './DiagramView';
 import { Modal } from './ElementEditor';
+import { KindIcon } from './icons';
 import { InstallDialog } from './InstallTip';
 import { INSERT_KEYS, useMenus } from './MenuBar';
 import { AnalyserDialog, BreakTriggerDialog, FilesDialog } from './ToolDialogs';
@@ -405,23 +407,35 @@ export function ContextMenu() {
   if (!pos) return null;
   const el = s.selection?.t === 'el' ? findById(s.diagram, s.selection.id)?.el ?? null : null;
   const close = () => s.openContextMenu(null);
-  const item = (label: string, fn: () => void, disabled = false) => (
+  // for touch only what is possible: keeps the menu with its tall rows short
+  const item = (label: string, fn: () => void, disabled = false) => !(disabled && pos.touch) && (
     <button type="button" role="menuitem" className="menu-item" disabled={disabled} onClick={() => { close(); fn(); }}>
       <span className="mi-label">{label}</span>
     </button>
   );
+  // Android sends its own contextmenu event while the finger that opened this menu is still down
+  const byTouch = (e: React.MouseEvent) => (e.nativeEvent as PointerEvent).pointerType === 'touch';
   return (
-    <div className="ctx-backdrop" onPointerDown={close} onContextMenu={(e) => { e.preventDefault(); close(); }}
+    <div className="ctx-backdrop" onPointerDown={close} onContextMenu={(e) => { e.preventDefault(); if (!byTouch(e)) close(); }}
       onWheel={close}>
       <div className="ctx-menu menu-list" role="menu" ref={popup.ref} style={popup.style}
         onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+        {pos.touch && (
+          <div className="ctx-kinds" role="group" aria-label={t('grpInsert')}>
+            {DISH_KINDS.map((k) => (
+              <button key={k} type="button" className="tool" title={t(`kind.${k}` as TKey)} aria-label={t(`kind.${k}` as TKey)}
+                onClick={() => { close(); actions.insert(k); }}><KindIcon kind={k} /></button>
+            ))}
+          </div>
+        )}
         {item(t('edit'), actions.editSelected)}
         {item(t('cut'), actions.cut, !el)}
         {item(t('copy'), actions.copy, !el)}
         {item(t('paste'), actions.paste, !s.clipboard)}
         {item(t('duplicate'), actions.duplicate, !el)}
         {item(t('delete'), actions.remove, !el)}
-        <hr />
+        {pos.touch && item(t('selectUpTo'), () => { useStore.setState({ rangePick: true }); s.notify(t('selectUpToHint'), 'info'); }, !el)}
+        {(el || !pos.touch) && <hr />}
         {item(t('moveUp'), actions.moveUp, !el)}
         {item(t('moveDown'), actions.moveDown, !el)}
         {item(t('transmute'), actions.transmute, !el)}

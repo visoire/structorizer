@@ -112,6 +112,8 @@ html, body, #root { height: 100%; margin: 0; }
 body { overscroll-behavior: none; background: var(--title-bar); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
+/* a held finger must not select texts or open the Safari callout */
+.topbar, .toolbar, .statusbar, .menu-list, .panel-tabs, .exec-bar { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 a { color: var(--info); }
 kbd { font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; }
 ::selection { background: var(--app-soft); }
@@ -657,6 +659,11 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
 /* ================================================================ context menu, InkDish, toast */
 .ctx-backdrop, .dish-backdrop { position: fixed; inset: 0; z-index: 45; }
 .ctx-menu { position: fixed; min-width: 220px; transform-origin: top left; overflow-y: auto; overscroll-behavior: contain; }
+.ctx-kinds { display: grid; grid-template-columns: repeat(6, 1fr); padding: 2px 4px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.hold-tip {
+  position: fixed; z-index: 70; pointer-events: none; white-space: nowrap; padding: 7px 12px; font-size: 14px;
+  background: var(--text); color: var(--menu-bg); border-radius: var(--r-widget); box-shadow: var(--shadow-popup);
+}
 .ink-dish {
   position: fixed; border-radius: 50%; background: var(--menu-bg);
   box-shadow: var(--shadow-dialog); border: 1px solid var(--border);
@@ -704,14 +711,21 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
 
 /* ================================================================ touch and small screens */
 @media (pointer: coarse) {
-  :root { --tool: 40px; --row: 40px; }
-  .menu-title { height: 36px; }
-  .btn { min-height: 40px; }
-  .btn.small { min-height: 32px; }
-  select { min-height: 38px; }
-  .arr-item { min-height: 42px; }
-  .arr-close { opacity: 1; width: 36px; height: 36px; }
-  .swatch { width: 34px; height: 34px; }
+  /* 44 px: Apple's minimum size for touch targets */
+  :root { --tool: 44px; --row: 44px; }
+  .menu-title { height: 44px; padding-inline: 12px; }
+  .btn, .btn.small { min-height: 44px; min-width: 44px; }
+  .arr-item { min-height: 44px; }
+  .arr-close { opacity: 1; width: 44px; height: 44px; }
+  /* 16 px: Safari zooms into fields with smaller text */
+  select, .field input:not([type="range"]), .field textarea, .modal input:not([type="range"]):not([type="checkbox"]):not([type="radio"]) { min-height: 44px; font-size: 16px; }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 44px; }
+  .dish-well { width: 44px; height: 44px; }
+  .icon-btn { min-width: 44px; min-height: 44px; }
+  .panel-tabs button, .tabs button { min-height: 44px; }
+  .assist-chip { min-height: 36px; padding-inline: 12px; font-size: 14px; }
+  .swatch { width: 40px; height: 40px; }
   .panel-resize { width: 18px; left: -9px; }
   .side-panel.pos-left .panel-resize { left: auto; right: -9px; }
   .exec-panel.pos-bottom .exec-resize { height: 18px; top: -9px; }
@@ -719,6 +733,11 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
   .exec-panel.pos-left .exec-resize { width: 18px; right: -9px; }
   .exec-panel.pos-right .exec-resize { width: 18px; left: -9px; }
   .turtle-resize-grip { width: 30px; height: 30px; }
+}
+@media (pointer: coarse) and (max-width: 1100px) {
+  /* the whole toolbar fits on an iPad held upright; two fingers zoom */
+  .toolbar .tool { min-width: 38px; }
+  .zoom-step { display: none; }
 }
 @media (max-width: 1100px) {
   .side-panel {
