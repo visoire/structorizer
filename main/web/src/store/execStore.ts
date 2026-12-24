@@ -2,24 +2,32 @@
 // Executor & Debugger state store (P2-06, P2-07, P2-08, P2-09, Turtleizer).
 import { create } from 'zustand';
 import {
-  createExecState, executeDiagram, parseInputString, RuntimeError,
-  type ExecEvent, type ExecResult, type ExecState, type RuntimeVal,
+  createExecState, createKarelState, executeDiagram, parseInputString, RuntimeError,
+  type ExecEvent, type ExecResult, type ExecState, type RunDataMode, type RuntimeVal,
 } from '../core/exec';
 import { walk } from '../core/model/tree';
 import { useStore } from './diagramStore';
+import { browserFs } from './fileStore';
+import { usePrefs } from './prefsStore';
 
 export type ExecStatus = 'idle' | 'running' | 'paused' | 'waitingInput' | 'done' | 'error';
 
 interface ExecStoreState {
   open: boolean;
   turtleOpen: boolean;
+  karelOpen: boolean;
   coverageOverlay: boolean;
+  /** What the run data overlay shows (desktop RuntimeDataPresentMode). */
+  runDataMode: RunDataMode;
   status: ExecStatus;
   speedMs: number;
   runningElementId: string | null;
   runningDiagramId: string | null;
   waitingIds: string[];
   breakpoints: Set<string>;
+  /** Break triggers: stop only when the element is reached for the n-th time (no entry = always). */
+  triggers: Map<string, number>;
+  ignoreBreakpoints: boolean;
   inputRequest: { elementId: string; prompt: string; target: string } | null;
   error: { elementId: string; message: string } | null;
   returnValue: RuntimeVal | undefined;
@@ -28,12 +36,17 @@ interface ExecStoreState {
 
   setOpen: (open: boolean) => void;
   setTurtleOpen: (open: boolean) => void;
+  setKarelOpen: (open: boolean) => void;
   toggleCoverage: () => void;
+  setRunDataMode: (mode: RunDataMode) => void;
   /** Reset the execution counters and coverage marks (Coverage on: they add up over runs). */
   resetCoverage: () => void;
   setSpeed: (ms: number) => void;
   toggleBreakpoint: (id?: string) => void;
   clearBreakpoints: () => void;
+  /** Sets the breakpoint of an element with a trigger count (0 = stop every time). */
+  setTrigger: (id: string, count: number) => void;
+  toggleIgnoreBreakpoints: () => void;
   start: (mode: 'run' | 'step', args?: RuntimeVal[]) => void;
   step: () => void;
   resume: () => void;
@@ -47,6 +60,8 @@ interface ExecStoreState {
 let activeGen: Generator<ExecEvent, ExecResult, string | undefined> | null = null;
 let timerId: ReturnType<typeof setTimeout> | null = null;
 let pausedAtStep = false;
+/** How often each element was reached in this run (break triggers count per run). */
+const passes = new Map<string, number>();
 /** Status before an INPUT prompt: stepping stays stepping after the value was entered. */
 let statusBeforeInput: ExecStatus = 'running';
 
@@ -55,6 +70,14 @@ function clearTimer() {
     clearTimeout(timerId);
     timerId = null;
   }
+}
+
+/** Ends a run early; the generator's clean-up stores and closes the files it had open. */
+function abort() {
+  const gen = activeGen;
+  activeGen = null;
+  if (!gen) return;
+  try { gen.return(undefined as never); } catch (e) { useStore.getState().notify((e as Error).message, 'error'); }
 }
 
 export const useExecStore = create<ExecStoreState>((set, get) => {
@@ -67,6 +90,7 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
       while (!res.done && res.value.t === 'output') res = activeGen.next();
       const st = get().execState;
       const autoOpenTurtle = st.turtle.used && !get().turtleOpen;
+      if (st.karel.used && !get().karelOpen) set({ karelOpen: true });
       if (res.done) {
         activeGen = null;
         clearTimer();
@@ -102,7 +126,10 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
         const slot = ds.docs.find((d) => d.diagram.id === ev.diagramId);
         if (slot) ds.switchDoc(slot.id);
       }
-      const hitBp = get().breakpoints.has(ev.elementId);
+      const pass = (passes.get(ev.elementId) ?? 0) + 1;
+      passes.set(ev.elementId, pass);
+      const { breakpoints, triggers, ignoreBreakpoints } = get();
+      const hitBp = !ignoreBreakpoints && breakpoints.has(ev.elementId) && (triggers.get(ev.elementId) ?? pass) === pass;
       set((s) => ({
         runningElementId: ev.elementId,
         runningDiagramId: ev.diagramId,
@@ -161,13 +188,17 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
   return {
     open: false,
     turtleOpen: false,
+    karelOpen: false,
     coverageOverlay: false,
+    runDataMode: 'execCounts',
     status: 'idle',
     speedMs: 180,
     runningElementId: null,
     runningDiagramId: null,
     waitingIds: [],
     breakpoints: new Set(),
+    triggers: new Map(),
+    ignoreBreakpoints: false,
     inputRequest: null,
     error: null,
     returnValue: undefined,
@@ -176,6 +207,8 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
 
     setOpen: (open) => set({ open }),
     setTurtleOpen: (turtleOpen) => set({ turtleOpen }),
+    setKarelOpen: (karelOpen) => set({ karelOpen }),
+    setRunDataMode: (runDataMode) => set({ runDataMode }),
     // like the desktop's "Collect Run Data": switching it off wipes the collected counts
     toggleCoverage: () => {
       // on and off both start clean: turning it on must not show the counts of an earlier run
@@ -184,8 +217,12 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
       set((s) => ({ coverageOverlay: !s.coverageOverlay }));
     },
     resetCoverage: () => {
-      get().execState.execCounts.clear();
-      get().execState.covered.clear();
+      const st = get().execState;
+      st.execCounts.clear();
+      st.covered.clear();
+      st.ownSteps.clear();
+      st.totalSteps.clear();
+      st.branches.clear();
       set((s) => ({ tick: s.tick + 1 }));
     },
     setSpeed: (speedMs) => {
@@ -203,7 +240,15 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
       set({ breakpoints: next });
     },
 
-    clearBreakpoints: () => set({ breakpoints: new Set() }),
+    clearBreakpoints: () => set({ breakpoints: new Set(), triggers: new Map() }),
+
+    setTrigger: (id, count) => {
+      const triggers = new Map(get().triggers);
+      if (count > 0) triggers.set(id, Math.trunc(count)); else triggers.delete(id);
+      set({ triggers, breakpoints: new Set(get().breakpoints).add(id) });
+    },
+
+    toggleIgnoreBreakpoints: () => set((s) => ({ ignoreBreakpoints: !s.ignoreBreakpoints })),
 
     start: (mode, args) => {
       clearTimer();
@@ -216,11 +261,17 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
         const prev = get().execState;
         const alive = new Set<string>();
         for (const d of pool) walk(d, (el) => { alive.add(el.id); });
-        for (const [id, c] of prev.execCounts) if (alive.has(id)) execState.execCounts.set(id, c);
+        for (const key of ['execCounts', 'ownSteps', 'totalSteps'] as const) {
+          for (const [id, c] of prev[key]) if (alive.has(id)) execState[key].set(id, c);
+        }
         for (const id of prev.covered) if (alive.has(id)) execState.covered.add(id);
+        for (const key of prev.branches) if (alive.has(key.slice(0, key.lastIndexOf('/')))) execState.branches.add(key);
       }
       pausedAtStep = false;
-      activeGen = executeDiagram(ds.diagram, { pool, args, state: execState });
+      passes.clear();
+      abort();
+      execState.karel = createKarelState(usePrefs.getState().karelWorld);
+      activeGen = executeDiagram(ds.diagram, { pool, args, state: execState, fs: browserFs });
       set((s) => ({
         open: true,
         status: mode === 'run' ? 'running' : 'paused',
@@ -274,7 +325,7 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
 
     stop: () => {
       clearTimer();
-      activeGen = null;
+      abort();
       set((s) => ({
         status: 'idle',
         runningElementId: null,

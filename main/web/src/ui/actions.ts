@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // All user commands in one place: menu bar, toolbar, context menu and keyboard call these.
-import { createDiagram, findById, slotsOf, STRUCTURED_KINDS, type DiagramType, type ElementKind } from '../core/model';
+import { convertTurtleMoves, createDiagram, findById, slotsOf, STRUCTURED_KINDS, type DiagramType, type ElementKind } from '../core/model';
 import { readNsd } from '../core/io';
 import type { LangId } from '../core/gen/generators';
 import { translator } from '../i18n';
-import { useStore } from '../store/diagramStore';
+import { selectedIds, useStore } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
 import { usePrefs } from '../store/prefsStore';
 import {
@@ -241,6 +241,15 @@ export const actions = {
     else if (s.selection?.t === 'root' || !s.selection) s.openEditor({ t: 'root' });
   },
 
+  /** Turtleizer moves with exact or with integer coordinates, in the selection or the whole diagram. */
+  turtleMoves: (fine: boolean) => {
+    const s = st();
+    const ids = selectedIds(s.selection);
+    const { diagram, count } = convertTurtleMoves(s.diagram, fine, ids.length ? new Set(ids) : undefined);
+    if (count > 0) s.commit(diagram);
+    notify(`${t()('replacedN')}: ${count}`);
+  },
+
   find: () => st().setDialog('find'),
 
   copyPicture: async () => {
@@ -302,6 +311,9 @@ export const actions = {
   },
   breakpoint: () => useExecStore.getState().toggleBreakpoint(),
   clearBreakpoints: () => useExecStore.getState().clearBreakpoints(),
+  breakTrigger: () => { if (st().selection?.t === 'el') st().setDialog('breakTrigger'); },
+  files: () => st().setDialog('files'),
+  karel: () => { const ex = useExecStore.getState(); ex.setKarelOpen(!ex.karelOpen); },
   docs: (anchor = '') => {
     // the single-file version has no docs folder next to it
     const url = !IS_SINGLE ? `./docs/${anchor}`

@@ -22,7 +22,7 @@ export interface DocSlot {
   pinned?: boolean;
 }
 
-export type DialogName = 'prefs' | 'find' | 'about' | 'keys' | 'pngMulti' | 'install' | null;
+export type DialogName = 'prefs' | 'find' | 'about' | 'keys' | 'pngMulti' | 'install' | 'breakTrigger' | 'files' | null;
 export type ViewMode = 'editor' | 'arranger';
 
 export type Selection =

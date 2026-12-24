@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // User preferences, stored only in this browser (localStorage). Desktop: Preferences menu + View toggles.
 import { create } from 'zustand';
+import { DEFAULT_KAREL_WORLD } from '../core/exec/karel';
 import type { LangId } from '../core/gen/generators';
 import { DEFAULT_KEYWORDS, type Keywords } from '../core/model';
 import { DEFAULT_LANG, ensureLocale, normalizeLang, type Lang } from '../i18n';
@@ -34,6 +35,8 @@ export interface Prefs {
   turtleHeight: number;
   turtleDocked: boolean;
   turtleGrid: boolean;
+  /** Start world of the controller "Karel the Robot" (text form of core/exec/karel.ts). */
+  karelWorld: string;
   // code export
   codeLang: LangId;
   involveSubroutines: boolean;
@@ -76,6 +79,7 @@ export const DEFAULT_PREFS: Prefs = {
   turtleHeight: 360,
   turtleDocked: false,
   turtleGrid: true,
+  karelWorld: DEFAULT_KAREL_WORLD,
   codeLang: 'python',
   involveSubroutines: true,
   defaultKeywords: { ...DEFAULT_KEYWORDS },

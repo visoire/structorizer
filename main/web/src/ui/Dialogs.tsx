@@ -11,6 +11,7 @@ import { APP_VERSION, STRUCTORIZER_VERSION, clearLocalData } from './exporters';
 import { Modal } from './ElementEditor';
 import { InstallDialog } from './InstallTip';
 import { INSERT_KEYS, useMenus } from './MenuBar';
+import { BreakTriggerDialog, FilesDialog } from './ToolDialogs';
 import { FONT_IDS, fontStack, type FontId } from './fonts';
 
 const REPO_URL = 'https://github.com/visoire/Structorizer';
@@ -350,6 +351,8 @@ export function Dialogs() {
     case 'keys': return <KeysDialog />;
     case 'about': return <AboutDialog />;
     case 'install': return <InstallDialog />;
+    case 'breakTrigger': return <BreakTriggerDialog />;
+    case 'files': return <FilesDialog />;
     default: return null;
   }
 }

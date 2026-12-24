@@ -5,6 +5,7 @@ import { createLayoutEngine, dropGap, hitBranchHead, hitTest, type Gap, type Hit
 import { analyseDiagram, parseSignature } from '../core/lang';
 import { DEFAULT_COLORS, findById, type Diagram, type ElementKind } from '../core/model';
 import { isInside, sameRef } from '../core/model/tree';
+import { runMarks } from '../core/exec';
 import { sceneToSvg } from '../core/render/svg';
 import { selectedIds, useStore, type Selection } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
@@ -118,8 +119,16 @@ export function DiagramView() {
   const breakpoints = useExecStore((s) => s.breakpoints);
   const coverageOverlay = useExecStore((s) => s.coverageOverlay);
   const execState = useExecStore((s) => s.execState);
-  // Subscribe to tick so coverage counts update live during execution
-  useExecStore((s) => s.tick);
+  const triggers = useExecStore((s) => s.triggers);
+  const ignoreBreakpoints = useExecStore((s) => s.ignoreBreakpoints);
+  const runDataMode = useExecStore((s) => s.runDataMode);
+  // Subscribe to tick so the run data update live during execution
+  const tick = useExecStore((s) => s.tick);
+  const marks = useMemo(() => {
+    if (!coverageOverlay || execState.execCounts.size === 0) return null;
+    return new Map(runMarks(diagram, pool, execState, runDataMode).map((m) => [m.id, { ...m, executed: (execState.execCounts.get(m.id) ?? 0) > 0 }]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coverageOverlay, diagram, pool, execState, runDataMode, tick]);
 
   const toScene = (clientX: number, clientY: number) => {
     const r = hostRef.current!.getBoundingClientRect();
@@ -491,15 +500,16 @@ export function DiagramView() {
 
   const overlay = (
     <svg className="overlay" width={scene.width * zoom} height={scene.height * zoom} viewBox={`0 0 ${scene.width} ${scene.height}`} aria-hidden="true">
-      {coverageOverlay && elHitsAll.map((h) => {
-        const count = execState.execCounts.get(h.id) ?? 0;
-        const cov = execState.covered.has(h.id);
-        if (!cov && count === 0) return null;
+      {elHitsAll.map((h) => {
+        const mark = marks?.get(h.id);
+        if (!mark) return null;
         return (
           <g key={'cov-' + h.id}>
-            <rect x={h.head.x + 1} y={h.head.y + 1} width={Math.max(0, h.head.w - 1)} height={Math.max(0, h.head.h - 1)} className="cov-fill" />
-            {count > 0 && (
-              <text x={h.x + h.w - 4} y={h.head.y + 12} textAnchor="end" className="cov-count">{count}×</text>
+            {mark.color && (
+              <rect x={h.head.x + 1} y={h.head.y + 1} width={Math.max(0, h.head.w - 1)} height={Math.max(0, h.head.h - 1)} className="cov-fill" style={{ fill: mark.color }} />
+            )}
+            {mark.executed && (
+              <text x={h.x + h.w - 4} y={h.head.y + 12} textAnchor="end" className="cov-count">{mark.label}</text>
             )}
           </g>
         );
@@ -523,7 +533,10 @@ export function DiagramView() {
       )}
       {elHitsAll.map((h) => (
         breakpoints.has(h.id) ? (
-          <line key={'bp-' + h.id} x1={h.x + 1} y1={h.y + 2} x2={h.x + h.w - 1} y2={h.y + 2} className="bp-bar" />
+          <g key={'bp-' + h.id} className={ignoreBreakpoints ? 'bp-off' : undefined}>
+            <line x1={h.x + 1} y1={h.y + 2} x2={h.x + h.w - 1} y2={h.y + 2} className="bp-bar" />
+            {triggers.has(h.id) && <text x={h.x + 4} y={h.y + 14} className="bp-count">{triggers.get(h.id)}</text>}
+          </g>
         ) : null
       ))}
       {elHitsAll.map((h) => {

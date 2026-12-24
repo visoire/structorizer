@@ -121,6 +121,19 @@ export const en = {
   installNotNow: 'Not now',
   installNever: 'Do not show again',
   installMenu: 'Add to Home Screen (iPad) ...',
+  // executor additions (web.12)
+  breakTrigger: 'Specify break trigger ...', breakTriggerCount: 'Stop at pass number',
+  breakTriggerHint: 'The run stops when the element is reached for this number of times. 0 stops every time.',
+  ignoreBreakpoints: 'Ignore breakpoints?', clearBreakpoints: 'Remove all breakpoints',
+  runDataMode: 'Show run data as',
+  'rd.shallowCoverage': 'Shallow test coverage', 'rd.deepCoverage': 'Deep test coverage', 'rd.execCounts': 'Execution counts',
+  'rd.stepsLin': 'Done operations, linear', 'rd.stepsLog': 'Done operations, logarithmic',
+  'rd.totalLin': 'Total operations, linear', 'rd.totalLog': 'Total operations, logarithmic',
+  files: 'Files ...', filesEmpty: 'No files yet.', filesFull: 'The browser storage is full. The file was not stored.',
+  filesHint: 'Files of fileOpen(), fileCreate() and the other file routines. They are kept only in this browser.',
+  toFine: 'To fine graphics (forward, backward)', toInteger: 'To integer graphics (fd, bk)',
+  karel: 'Karel the Robot', karelEdit: 'Edit world',
+  karelHint: 'One line per row: . free, # wall, 1 to 9 beepers, > ^ < v Karel. "bag: 5" limits the beepers in the bag.',
 } as const;
 
 export type Dict = Record<keyof typeof en, string>;

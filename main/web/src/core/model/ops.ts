@@ -50,6 +50,30 @@ export function mapSeq(d: Diagram, ref: SeqRef, fn: SeqFn): Diagram {
   return children === d.children ? d : { ...d, children };
 }
 
+/**
+ * Rebuild the tree bottom-up with `fn`. `inside` tells whether the element or one of its ancestors
+ * is in `ids` (always true without `ids`). Unchanged parts keep their identity.
+ */
+export function mapElements(d: Diagram, fn: (el: Element, inside: boolean) => Element, ids?: ReadonlySet<string>): Diagram {
+  const visit = (seq: Element[], inside: boolean): Element[] => {
+    let changed = false;
+    const out = seq.map((el) => {
+      const here = inside || !!ids?.has(el.id);
+      let next = el;
+      for (const s of slotsOf(el)) {
+        const sub = visit(s.seq, here);
+        if (sub !== s.seq) next = withSlot(next, s.ref, sub);
+      }
+      next = fn(next, here);
+      if (next !== el) changed = true;
+      return next;
+    });
+    return changed ? out : seq;
+  };
+  const children = visit(d.children, !ids);
+  return children === d.children ? d : { ...d, children };
+}
+
 export function insertAt(d: Diagram, pos: Position, ...els: Element[]): Diagram {
   return mapSeq(d, pos.seq, (seq) => {
     const i = Math.max(0, Math.min(pos.index, seq.length));

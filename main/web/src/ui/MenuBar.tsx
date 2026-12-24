@@ -2,6 +2,7 @@
 // Menu bar with the structure of Structorizer Desktop 3.32 (gui/Menu.java).
 import { useEffect, useRef, useState } from 'react';
 import { findById, slotsOf, type ElementKind } from '../core/model';
+import { RUN_DATA_MODES } from '../core/exec/runData';
 import { LANGUAGES } from '../core/gen/generators';
 import { EXAMPLES } from '../examples';
 import { LANGS, useTranslator, type TKey } from '../i18n';
@@ -109,6 +110,9 @@ export function useMenus(): Menu[] {
         { label: t('findReplace'), shortcut: 'Ctrl+F', action: actions.find },
         { label: t('copyPng'), shortcut: 'Ctrl+Shift+D', action: () => void actions.copyPicture() },
         SEP,
+        { label: t('toFine'), action: () => actions.turtleMoves(true) },
+        { label: t('toInteger'), action: () => actions.turtleMoves(false) },
+        SEP,
         { label: t('edit'), shortcut: 'Enter', action: actions.editSelected },
       ],
     },
@@ -182,10 +186,21 @@ export function useMenus(): Menu[] {
       items: [
         { label: t('executor'), shortcut: 'Ctrl+R', checked: ex.open, action: actions.executor },
         { label: t('turtleizer'), shortcut: 'Ctrl+Shift+R', checked: ex.turtleOpen, action: actions.turtleizer },
+        { label: t('karel'), checked: ex.karelOpen, action: actions.karel },
+        { label: t('files'), action: actions.files },
+        SEP,
         { label: t('breakpoint'), shortcut: 'Ctrl+B', checked: !!(el && ex.breakpoints.has(el.id)), action: actions.breakpoint, disabled: !el },
+        { label: t('breakTrigger'), shortcut: 'Ctrl+Alt+B', action: actions.breakTrigger, disabled: !el },
+        { label: t('ignoreBreakpoints'), checked: ex.ignoreBreakpoints, action: ex.toggleIgnoreBreakpoints },
+        { label: t('clearBreakpoints'), action: actions.clearBreakpoints, disabled: ex.breakpoints.size === 0 },
         { label: t('disable'), shortcut: 'Ctrl+7', action: actions.disable, disabled: !el },
+        SEP,
         // desktop Executor: "Collect Run Data" and resetting it
         { label: t('coverage'), checked: ex.coverageOverlay, action: () => ex.toggleCoverage() },
+        { label: t('runDataMode'), items: RUN_DATA_MODES.map((m) => ({
+          label: t(`rd.${m}`), checked: ex.coverageOverlay && ex.runDataMode === m,
+          action: () => { ex.setRunDataMode(m); if (!ex.coverageOverlay) ex.toggleCoverage(); },
+        })) },
         { label: t('coverageResetHint'), action: () => ex.resetCoverage(), disabled: !ex.coverageOverlay || ex.status === 'running' || ex.execState.execCounts.size === 0 },
       ],
     },

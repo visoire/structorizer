@@ -29,6 +29,7 @@ export type StmtNode =
   | { t: 'assign'; target: LValue; rawTarget: string; expr: Expr; rawExpr: string; decl?: TypeInfo; isConst?: boolean }
   | { t: 'decl'; names: string[]; type: TypeInfo; isConst?: boolean }
   | { t: 'typedef'; name: string; fields: { name: string; type: TypeInfo }[]; raw: string }
+  | { t: 'enumdef'; name: string; items: { name: string; value?: Expr; rawValue?: string }[]; raw: string }
   | { t: 'call'; name: string; args: Expr[]; expr: Expr; raw: string }
   | { t: 'return'; expr?: Expr; rawExpr?: string }
   | { t: 'leave'; levels: number }
@@ -293,7 +294,25 @@ export function parseLValue(src: string): LValue {
   return exprToLValue(parseExpr(src), src);
 }
 
+/** Items of `type Colour = enum{red, green = 5, blue}` (desktop #739), or null for another type. */
+export function parseEnumDef(raw: string): { name: string; items: { name: string; rawValue?: string }[] } | null {
+  const m = /^type\s+(\w+)\s*=\s*enum\s*\{([^}]*)\}?/i.exec(raw.trim());
+  if (!m) return null;
+  const items = splitTopLevel(m[2], ',\n').map((part) => {
+    const eq = part.indexOf('=');
+    return eq < 0 ? { name: part } : { name: part.slice(0, eq).trim(), rawValue: part.slice(eq + 1).trim() };
+  });
+  return { name: m[1], items: items.filter((i) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(i.name)) };
+}
+
 function parseTypedef(raw: string): StmtNode {
+  const en = parseEnumDef(raw);
+  if (en) {
+    return {
+      t: 'enumdef', name: en.name, raw,
+      items: en.items.map((i) => (i.rawValue ? { ...i, value: parseExpr(i.rawValue) } : i)),
+    };
+  }
   const m = /^type\s+(\w+)\s*=\s*(?:record|struct)\s*\{?([^}]*)\}?/i.exec(raw.trim());
   if (!m) return { t: 'typedef', name: 'Record', fields: [], raw };
   const name = m[1];

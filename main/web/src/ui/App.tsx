@@ -17,6 +17,7 @@ import { Icon, KindIcon } from './icons';
 import { applyUiFont } from './fonts';
 import { bindVisualViewport } from './ipad';
 import { useInstallTip } from './InstallTip';
+import { KarelPanel } from './KarelPanel';
 import { MenuBar } from './MenuBar';
 import { SidePanel } from './SidePanel';
 
@@ -182,6 +183,7 @@ export function App() {
       else if (ctrl && k === 'F11') actions.outsource();
       else if (ctrl && e.shiftKey && lower === 'r') actions.turtleizer();
       else if (ctrl && lower === 'r') actions.executor();
+      else if (ctrl && e.altKey && (lower === 'b' || e.code === 'KeyB')) actions.breakTrigger();
       else if (ctrl && lower === 'b') actions.breakpoint();
       else if (ctrl && k === '7') actions.disable();
       else if (ctrl && (k === '+' || k === '=')) actions.zoomIn();
@@ -297,6 +299,7 @@ export function App() {
           <span className={'status-right' + (storageOk ? '' : ' warn')}>{storageOk ? t('autosaved') : t('unsaved')}</span>
         </footer>
 
+        <KarelPanel />
         <ElementEditor />
         <DiagramEditor />
         <Dialogs />

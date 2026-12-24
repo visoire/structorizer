@@ -259,8 +259,10 @@ kbd { font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; }
 .hover-outline { fill: none; stroke: var(--info); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; opacity: 0.85; }
 .run-fill { fill: rgba(255, 165, 0, 0.34); }
 .run-outline { fill: none; stroke: #ff8c00; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
-.cov-fill { fill: rgba(34, 197, 94, 0.22); }
-.cov-count { fill: #15803d; font-size: 10px; font-weight: 700; font-family: var(--mono); }
+.cov-fill { fill-opacity: 0.3; }
+.cov-count { fill: var(--text); paint-order: stroke; stroke: var(--desk); stroke-width: 2px; font-size: 10px; font-weight: 700; font-family: var(--mono); }
+.bp-count { fill: #dc2626; font-size: 11px; font-weight: 700; font-family: var(--mono); }
+.bp-off { opacity: 0.35; }
 .bp-bar { stroke: #dc2626; stroke-width: 3.5; vector-effect: non-scaling-stroke; }
 .drop line { stroke: var(--sel-line); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; }
 .drop circle { fill: var(--sel-line); }
@@ -517,6 +519,19 @@ kbd { font: 11px var(--mono); color: var(--text-dim); white-space: nowrap; }
   cursor: nwse-resize; touch-action: none; z-index: 3;
   background: linear-gradient(135deg, transparent 50%, var(--border-strong) 50%, var(--border-strong) 62%, transparent 62%, transparent 74%, var(--border-strong) 74%);
 }
+
+/* Karel the Robot */
+.karel-world { padding: 8px; overflow: auto; }
+.karel-world svg { display: block; width: 100%; max-height: 50vh; }
+.k-cell { fill: #ffffff; stroke: #c4c8cd; }
+.k-wall { fill: #4b5563; stroke: #374151; }
+.k-beeper { fill: #fbc700; stroke: #8a5b00; }
+.k-robot { fill: #2563eb; stroke: #0b2a6b; }
+.karel-edit { padding: 0 8px 8px; }
+.karel-edit textarea { width: 100%; font: 13px var(--mono); }
+.karel-cmds { padding: 0 8px 8px; margin: 0; }
+.exec-mode { max-width: 200px; font-size: 12px; }
+.linklike { border: 0; background: none; padding: 2px 0; color: inherit; text-decoration: underline; cursor: pointer; }
 
 /* ================================================================ status bar */
 .statusbar {

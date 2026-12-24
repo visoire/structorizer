@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Resizable & dockable Executor control panel, variable watch, call stack, console, and interactive Turtleizer studio.
 import { useEffect, useRef, useState } from 'react';
-import { formatValue, parseInputString, turtleBounds, turtleToSvg, typeNameOf, type RuntimeVal } from '../core/exec';
+import { displayValue, formatValue, parseInputString, RUN_DATA_MODES, turtleBounds, turtleToSvg, typeNameOf, type RunDataMode, type RuntimeVal } from '../core/exec';
 import { parseSignature } from '../core/lang/analyze';
 import { findById } from '../core/model';
 import { useTranslator } from '../i18n';
@@ -194,6 +194,12 @@ export function ExecutorPanel({ placement }: { placement?: 'vertical' | 'horizon
               ✓ {t('coverage')}
             </button>
             {ex.coverageOverlay && (
+              <select className="exec-mode" value={ex.runDataMode} aria-label={t('runDataMode')} title={t('runDataMode')}
+                onChange={(e) => ex.setRunDataMode(e.target.value as RunDataMode)}>
+                {RUN_DATA_MODES.map((m) => <option key={m} value={m}>{t(`rd.${m}`)}</option>)}
+              </select>
+            )}
+            {ex.coverageOverlay && (
               <button
                 type="button"
                 className="btn small"
@@ -211,6 +217,9 @@ export function ExecutorPanel({ placement }: { placement?: 'vertical' | 'horizon
               onClick={() => ex.setTurtleOpen(!ex.turtleOpen)}
             >
               🐢 {t('turtleizer').replace(/\s*\.\.\.$/, '')}
+            </button>
+            <button type="button" className="btn small" onClick={() => useStore.getState().setDialog('files')}>
+              {t('files').replace(/\s*\.\.\.$/, '')}
             </button>
             </div>
             <div className="head-actions">
@@ -341,7 +350,7 @@ export function ExecutorPanel({ placement }: { placement?: 'vertical' | 'horizon
                                 }}
                               />
                             ) : (
-                              <code>{formatValue(val)}</code>
+                              <code>{displayValue(val, topFrame?.types.get(name), ex.execState)}</code>
                             )}
                           </td>
                         </tr>

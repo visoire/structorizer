@@ -9,7 +9,10 @@ import {
 import {
   exprToLValue, getElementAst, parseExpr, type Expr, type LValue, type StmtNode,
 } from '../lang/parser';
-import { createTurtleState, execTurtleRoutine, type TurtleState } from './turtle';
+import { findController } from './controllers';
+import { FileTable, isFileRoutine, MemoryFs, type VirtualFs } from './files';
+import { createKarelState, type KarelState } from './karel';
+import { createTurtleState, type TurtleState } from './turtle';
 
 export type RuntimeVal =
   | number
@@ -56,7 +59,17 @@ export interface ExecState {
   covered: Set<string>;
   turtle: TurtleState;
   typeDefs: Map<string, { name: string; type: TypeInfo }[]>;
+  /** Enumeration types: constants with their codes, in declaration order. */
+  enumDefs: Map<string, { name: string; value: number }[]>;
+  enumConsts: Map<string, number>;
   includedDone: Set<string>;
+  /** Operations done by the element itself (one per text line or condition check). */
+  ownSteps: Map<string, number>;
+  /** Operations including the nested elements and called subroutines. */
+  totalSteps: Map<string, number>;
+  /** Branches entered at least once, as `elementId/branchIndex` (test coverage of empty branches). */
+  branches: Set<string>;
+  karel: KarelState;
 }
 
 export interface ExecOptions {
@@ -68,6 +81,8 @@ export interface ExecOptions {
   inputs?: string[];
   /** Maximum steps before halting an infinite loop (default 50000). */
   maxSteps?: number;
+  /** Files for the file API (default: an empty one in memory). */
+  fs?: VirtualFs;
   /** Existing state object to mutate and inspect live from the UI. */
   state?: ExecState;
 }
@@ -80,7 +95,13 @@ export function createExecState(): ExecState {
     covered: new Set(),
     turtle: createTurtleState(),
     typeDefs: new Map(),
+    enumDefs: new Map(),
+    enumConsts: new Map(),
     includedDone: new Set(),
+    ownSteps: new Map(),
+    totalSteps: new Map(),
+    branches: new Set(),
+    karel: createKarelState(),
   };
 }
 
@@ -92,6 +113,12 @@ export function formatValue(v: RuntimeVal): string {
   if (Array.isArray(v)) return '{' + v.map((x) => (typeof x === 'string' ? JSON.stringify(x) : formatValue(x))).join(', ') + '}';
   const entries = Object.entries(v).map(([k, val]) => `${k}: ${typeof val === 'string' ? JSON.stringify(val) : formatValue(val)}`);
   return '{' + entries.join(', ') + '}';
+}
+
+/** Value for the variable display: enumeration variables show the name of the constant (desktop #739). */
+export function displayValue(v: RuntimeVal, declared: TypeInfo | undefined, state: ExecState): string {
+  const items = declared?.name && !declared.array ? state.enumDefs.get(declared.name) : undefined;
+  return items?.find((i) => i.value === v)?.name ?? formatValue(v);
 }
 
 /** Hidden tag with the record type name (not enumerable: invisible to formatValue and code). */
@@ -216,8 +243,20 @@ export function* executeDiagram(
   const inputQueue = [...(opts.inputs ?? [])];
   const maxSteps = opts.maxSteps ?? 50_000;
   let totalSteps = 0;
+  const files = new FileTable(opts.fs ?? new MemoryFs());
+  /** Operation counter of the whole run and recursion depth per element (for the total counts). */
+  let operations = 0;
+  const active = new Map<string, number>();
+  const countOps = (id: string, n: number) => {
+    operations += n;
+    state.ownSteps.set(id, (state.ownSteps.get(id) ?? 0) + n);
+  };
+  const enter = (id: string, index: number) => { state.branches.add(`${id}/${index}`); };
 
   const topFrame = (): StackFrame => state.frames[state.frames.length - 1];
+
+  const keywordsOf = (diagramId: string): Keywords =>
+    (pool.find((d) => d.id === diagramId) ?? mainDiagram).keywords;
 
   const markStep = function* (el: Element, diagramId: string, waitingIds?: string[]): Generator<ExecEvent, void, string | undefined> {
     totalSteps++;
@@ -226,6 +265,8 @@ export function* executeDiagram(
     }
     state.execCounts.set(el.id, (state.execCounts.get(el.id) ?? 0) + 1);
     state.covered.add(el.id);
+    const simple = el.kind === 'instruction' || el.kind === 'call' || el.kind === 'jump';
+    countOps(el.id, simple ? Math.max(1, getElementAst(el, keywordsOf(diagramId)).stmts.length) : 1);
     yield { t: 'step', elementId: el.id, diagramId, kind: el.kind, waitingIds };
   };
 
@@ -235,6 +276,8 @@ export function* executeDiagram(
     // Check case-insensitive match if diagram ignoreCase is active, or check bottom/global frame
     const globalFrame = state.frames[0];
     if (globalFrame && globalFrame.vars.has(name)) return globalFrame.vars.get(name)!;
+    const code = state.enumConsts.get(name);
+    if (code !== undefined) return code;
     if (name.toLowerCase() === 'pi') return Math.PI;
     if (name.toLowerCase() === 'e') return Math.E;
     return 0;
@@ -251,9 +294,10 @@ export function* executeDiagram(
   /** Default value of a declared variable; a record type gets its components (var d: Date). */
   const defaultFor = (t: TypeInfo): RuntimeVal => {
     const rec = t.name && !t.array ? findTypeDef(t.name) : null;
-    if (!rec) return defaultForType(t);
+    if (!rec) return t.name && !t.array && state.enumDefs.has(t.name) ? 0 : defaultForType(t);
     const obj: RecordObj = {};
-    for (const c of rec.fields) obj[c.name] = defaultForType(c.type);
+    // components of record type get their own components (a type can only use earlier ones)
+    for (const c of rec.fields) obj[c.name] = c.type.name === rec.name ? null : defaultFor(c.type);
     return tagRecord(obj, rec.name);
   };
 
@@ -263,7 +307,7 @@ export function* executeDiagram(
     const rec = findTypeDef(t.name);
     if (!rec) return val;
     const obj: RecordObj = {};
-    rec.fields.forEach((c, i) => { obj[c.name] = i < val.length ? coerceToType(val[i], c.type, elementId) : defaultForType(c.type); });
+    rec.fields.forEach((c, i) => { obj[c.name] = i < val.length ? coerceToType(asDeclaredRecord(val[i], c.type, elementId), c.type, elementId) : defaultFor(c.type); });
     return tagRecord(obj, rec.name);
   };
 
@@ -271,6 +315,9 @@ export function* executeDiagram(
     const f = topFrame();
     if (f.consts.has(name) && !decl && !isConst) {
       throw new RuntimeError(`Cannot reassign constant "${name}"`, elementId, f.diagramId);
+    }
+    if (state.enumConsts.has(name) && !decl && !f.vars.has(name)) {
+      throw new RuntimeError(`Cannot assign to the enumeration constant "${name}"`, elementId, f.diagramId);
     }
     if (decl && (decl.base !== 'unknown' || decl.name)) f.types.set(name, decl);
     if (isConst) f.consts.add(name);
@@ -360,9 +407,15 @@ export function* executeDiagram(
     const args: RuntimeVal[] = [];
     for (const a of argExprs) args.push(yield* evalExpr(a, elId, k));
 
-    // Check Turtleizer routines first
-    const turtleRes = execTurtleRoutine(state.turtle, name, args);
-    if (turtleRes.handled) return turtleRes.result;
+    const guarded = (fn: () => RuntimeVal): RuntimeVal => {
+      try { return fn(); } catch (err) {
+        throw new RuntimeError((err as Error).message, elId, topFrame().diagramId);
+      }
+    };
+
+    const ctrl = findController(name, args.length, 'first');
+    if (ctrl) return guarded(() => ctrl.execute(state, name, args));
+    if (isFileRoutine(name)) return guarded(() => files.call(name, args, (v) => formatValue(v as RuntimeVal)));
 
     const num = (i: number) => {
       const n = Number(args[i]);
@@ -372,7 +425,8 @@ export function* executeDiagram(
 
     switch (low) {
       case 'abs': return Math.abs(num(0));
-      case 'sgn': return Math.sign(num(0));
+      case 'sgn':
+      case 'signum': return Math.sign(num(0));
       case 'sqrt': {
         const v = num(0);
         if (v < 0) throw new RuntimeError(`sqrt() of negative number ${v}`, elId, topFrame().diagramId);
@@ -431,6 +485,25 @@ export function* executeDiagram(
         const count = args[2] !== undefined ? Math.max(0, Math.trunc(num(2))) : str.length - start;
         return str.slice(start, start + count);
       }
+      case 'delete': {
+        // delete(str, start1Based, count): the string without that part
+        const str = formatValue(args[0] ?? '');
+        const start = Math.max(1, Math.trunc(num(1))) - 1;
+        return str.slice(0, start) + str.slice(start + Math.max(0, Math.trunc(num(2))));
+      }
+      case 'insert': {
+        // insert(what, str, pos1Based)
+        const str = formatValue(args[1] ?? '');
+        const at = Math.max(1, Math.trunc(num(2))) - 1;
+        return str.slice(0, at) + formatValue(args[0] ?? '') + str.slice(at);
+      }
+      case 'split': return formatValue(args[0] ?? '').split(formatValue(args[1] ?? ''));
+      case 'strcmp': {
+        const a = formatValue(args[0] ?? '');
+        const b = formatValue(args[1] ?? '');
+        return a < b ? -1 : a > b ? 1 : 0;
+      }
+      case 'copyarray': return Array.isArray(args[0]) ? [...args[0]] : args[0] ?? null;
       case 'ord': return formatValue(args[0] ?? '').charCodeAt(0) || 0;
       case 'chr': return String.fromCharCode(Math.trunc(num(0)));
       case 'strtoint':
@@ -474,6 +547,9 @@ export function* executeDiagram(
       return yield* runDiagramRoutine(sub, args);
     }
 
+    const late = findController(name, args.length, 'last');
+    if (late) return guarded(() => late.execute(state, name, args));
+
     // If an undefined subroutine procedure is called in a pedagogical diagram (e.g. `brewEspresso()`),
     // record it in the console instead of crashing unless it is a known error.
     return null;
@@ -502,7 +578,7 @@ export function* executeDiagram(
         }
         const def = typed?.fields;
         const obj: RecordObj = {};
-        if (def) for (const f of def) obj[f.name] = defaultForType(f.type);
+        if (def) for (const f of def) obj[f.name] = f.type.name === typed!.name ? null : defaultFor(f.type);
         // "smart" initializer: values without component name fill the components in declaration
         // order; from the first named component on, unnamed values are ignored (user guide) and
         // not even evaluated (desktop Executor.evaluateRecordInitializer)
@@ -517,7 +593,7 @@ export function* executeDiagram(
           const v = yield* evalExpr(f.value, elId, k);
           const name = f.name || comp?.name;
           if (f.name) named = true; else posIdx++;
-          if (name) obj[name] = comp ? coerceToType(v, comp.type, elId) : v;
+          if (name) obj[name] = comp ? coerceToType(asDeclaredRecord(v, comp.type, elId), comp.type, elId) : v;
         }
         return typed ? tagRecord(obj, typed.name) : obj;
       }
@@ -626,6 +702,23 @@ export function* executeDiagram(
       case 'typedef':
         state.typeDefs.set(stmt.name, stmt.fields);
         return { s: 'none' };
+      case 'enumdef': {
+        let next = 0;
+        const items: { name: string; value: number }[] = [];
+        for (const it of stmt.items) {
+          if (it.value) {
+            const v = Number(yield* evalExpr(it.value, elId, k));
+            if (!Number.isInteger(v) || v < 0) {
+              throw new RuntimeError(`Enumeration constant "${it.name}" needs a non-negative integer code`, elId, diagramId);
+            }
+            next = v;
+          }
+          items.push({ name: it.name, value: next });
+          state.enumConsts.set(it.name, next++);
+        }
+        state.enumDefs.set(stmt.name, items);
+        return { s: 'none' };
+      }
       case 'decl':
         for (const name of stmt.names) {
           setVar(name, defaultFor(stmt.type), elId, stmt.type, stmt.isConst);
@@ -648,7 +741,8 @@ export function* executeDiagram(
             rawInput = yield { t: 'input', elementId: elId, diagramId, prompt, target: rawTarget };
           }
           const expectedType = targetLv.t === 'var' ? topFrame().types.get(targetLv.name) : undefined;
-          const parsed = parseInputString(rawInput ?? '0', expectedType, elId);
+          const enumItem = expectedType?.name ? state.enumDefs.get(expectedType.name)?.find((i) => i.name === rawInput?.trim()) : undefined;
+          const parsed = enumItem ? enumItem.value : parseInputString(rawInput ?? '0', expectedType, elId);
           yield* writeLValue(targetLv, parsed, elId, k);
         }
         return { s: 'none' };
@@ -689,9 +783,10 @@ export function* executeDiagram(
     if (el.disabled) return { s: 'none' };
     const k = diagram.keywords;
     const dId = diagram.id;
-    yield* markStep(el, dId);
-
+    const opsBefore = operations;
+    active.set(el.id, (active.get(el.id) ?? 0) + 1);
     try {
+      yield* markStep(el, dId);
       switch (el.kind) {
         case 'instruction':
         case 'call':
@@ -712,6 +807,7 @@ export function* executeDiagram(
           const ast = getElementAst(el, k);
           const cond = ast.condition ? yield* evalExpr(ast.condition, el.id, k) : false;
           const branch = isTruthy(cond) ? el.thenBranch : el.elseBranch;
+          enter(el.id, branch === el.thenBranch ? 0 : 1);
           return yield* execSeq(branch, diagram, inParallel);
         }
         case 'case': {
@@ -719,15 +815,18 @@ export function* executeDiagram(
           const discr = yield* evalExpr(parseExpr(info.discriminator), el.id, k);
           for (const b of info.branches) {
             if (b.values === null) {
+              enter(el.id, b.index);
               return yield* execSeq(el.branches[b.index] ?? [], diagram, inParallel);
             }
             for (const vRaw of b.values) {
               const vVal = yield* evalExpr(parseExpr(vRaw), el.id, k);
               if (valuesEqual(discr, vVal)) {
+                enter(el.id, b.index);
                 return yield* execSeq(el.branches[b.index] ?? [], diagram, inParallel);
               }
             }
           }
+          enter(el.id, el.branches.length - 1); // no selector matched: the hidden default branch
           return { s: 'none' };
         }
         case 'for': {
@@ -741,6 +840,7 @@ export function* executeDiagram(
                 : [];
             for (const item of items) {
               setVar(fi.var, item, el.id);
+              enter(el.id, 0);
               const sig = yield* execSeq(el.body, diagram, inParallel);
               if (sig.s === 'leave') {
                 if (sig.levels > 1) return { s: 'leave', levels: sig.levels - 1 };
@@ -759,6 +859,7 @@ export function* executeDiagram(
             const cur = Number(getVar(fi.var));
             const end = Number(yield* evalExpr(parseExpr(fi.end || '0'), el.id, k));
             if (step >= 0 ? cur > end : cur < end) break;
+            enter(el.id, 0);
             const sig = yield* execSeq(el.body, diagram, inParallel);
             if (sig.s === 'leave') {
               if (sig.levels > 1) return { s: 'leave', levels: sig.levels - 1 };
@@ -775,6 +876,7 @@ export function* executeDiagram(
           while (true) {
             const cond = ast.condition ? yield* evalExpr(ast.condition, el.id, k) : false;
             if (!isTruthy(cond)) break;
+            enter(el.id, 0);
             const sig = yield* execSeq(el.body, diagram, inParallel);
             if (sig.s === 'leave') {
               if (sig.levels > 1) return { s: 'leave', levels: sig.levels - 1 };
@@ -788,6 +890,7 @@ export function* executeDiagram(
         case 'repeat': {
           const ast = getElementAst(el, k);
           while (true) {
+            enter(el.id, 0);
             const sig = yield* execSeq(el.body, diagram, inParallel);
             if (sig.s === 'leave') {
               if (sig.levels > 1) return { s: 'leave', levels: sig.levels - 1 };
@@ -802,6 +905,7 @@ export function* executeDiagram(
         }
         case 'forever': {
           while (true) {
+            enter(el.id, 0);
             const sig = yield* execSeq(el.body, diagram, inParallel);
             if (sig.s === 'leave') {
               if (sig.levels > 1) return { s: 'leave', levels: sig.levels - 1 };
@@ -814,6 +918,7 @@ export function* executeDiagram(
         }
         case 'parallel': {
           // Interleave top-level elements across branches (Structorizer Desktop semantics)
+          el.branches.forEach((_, i) => enter(el.id, i));
           const cursors = el.branches.map((b) => ({ seq: b, index: 0 }));
           while (cursors.some((c) => c.index < c.seq.length)) {
             const active = cursors.filter((c) => c.index < c.seq.length);
@@ -826,6 +931,7 @@ export function* executeDiagram(
         }
         case 'try': {
           let pending: Signal = { s: 'none' };
+          enter(el.id, 0);
           try {
             pending = yield* execSeq(el.tryBody, diagram, inParallel);
           } catch (err) {
@@ -836,10 +942,12 @@ export function* executeDiagram(
             }
           }
           if (pending.s === 'throw') {
+            enter(el.id, 1);
             const catchVar = el.text[0]?.trim() || 'ex';
             setVar(catchVar, pending.error, el.id, { base: 'string', array: false });
             pending = yield* execSeq(el.catchBody, diagram, inParallel);
           }
+          enter(el.id, 2);
           if (el.finallyBody.length > 0) {
             const finSig = yield* execSeq(el.finallyBody, diagram, inParallel);
             if (finSig.s !== 'none') pending = finSig;
@@ -850,6 +958,14 @@ export function* executeDiagram(
     } catch (err) {
       if (err instanceof RuntimeError) throw err;
       throw new RuntimeError((err as Error).message, el.id, dId);
+    } finally {
+      const depth = active.get(el.id)! - 1;
+      if (depth > 0) active.set(el.id, depth);
+      else {
+        // only the outermost call of a recursion adds up, else its operations would count twice
+        active.delete(el.id);
+        state.totalSteps.set(el.id, (state.totalSteps.get(el.id) ?? 0) + operations - opsBefore);
+      }
     }
   };
 
@@ -928,7 +1044,12 @@ export function* executeDiagram(
     }
   }
 
-  const returnValue = yield* runDiagramRoutine(mainDiagram, opts.args ?? []);
+  let returnValue: RuntimeVal;
+  try {
+    returnValue = yield* runDiagramRoutine(mainDiagram, opts.args ?? []);
+  } finally {
+    files.closeAll(); // also when the run is stopped (generator return) or fails
+  }
   return {
     returnValue,
     outputs: state.outputs,
