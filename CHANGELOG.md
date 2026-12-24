@@ -10,6 +10,51 @@ build number. Desktop issue numbers refer to
 
 ## [Unreleased]
 
+## [3.32.35-web.12] – 2026-12-24 (corresponds to Structorizer 3.32-35)
+
+The Executor, Analyser, editor and Arranger items of the roadmap, a Translator, batch export on the
+command line, and touch operation for the iPad. Code import, further export languages and record
+declarations in the exported code are not part of this version (see `ROADMAP.md`).
+
+### Added
+- **iPad and touch**: holding a finger or the Pencil on an element opens the menu at once; moving on
+  without lifting closes it and drags the element. The menu shows the icons of all element types for
+  inserting and "Select up to ..." for selecting several elements. It also opens on the empty desk.
+  Two fingers scroll and zoom together, also when they start beside the diagram. Holding a toolbar
+  button shows its name. Buttons, menu rows and fields are at least 44 px high (toolbar buttons 38 px
+  wide on narrow screens), text fields use 16 px so that Safari does not zoom in, and the whole
+  toolbar fits on an iPad held upright (1024 px).
+- **Executor**: file routines (`fileOpen`, `fileCreate`, `fileAppend`, `fileRead...`, `fileWrite`,
+  `fileWriteLine`, `fileEOF`, `fileClose`) on files kept in the browser, with a dialog to import and
+  export them; `split`, `signum`; enum types; break triggers (stop at the n-th pass, Ctrl+Alt+B) and
+  "Ignore breakpoints?"; seven run data modes (shallow and deep coverage, execution counts, own and
+  total operations, linear or logarithmic colours); Karel the Robot as a second diagram controller;
+  "To fine graphics" and "To integer graphics" for Turtleizer moves.
+- **Analyser**: all checks of the desktop version (A01 to A32), two guided tours (A33, A34) and a
+  preferences dialog to switch every check on or off.
+- **Editor**: Edit subroutine (Ctrl+Enter) opens the called or included diagram or creates it with a
+  matching header; Outsource proposes name, parameters and results and moves shared type definitions
+  into an included diagram; Hide declarations; DIN 66261; (Re-)break text lines. "Comments plus texts"
+  now also covers CASE, FOREVER, PARALLEL and TRY.
+- **Arranger**: a diagram can belong to several groups; selecting and moving several cards or a whole
+  group; group colours, visibility and info (missing or ambiguous subroutines); dependency arrows;
+  the board as PNG, SVG or print.
+- **Translator** (File menu): edit, check and try out translations, export and import them, start a
+  new language.
+- **Command line**: `export -x <language>` converts `.nsd`, `.arr` and `.arrz` files in batches.
+  `parse -p` is prepared, but there is no importer yet. MCP: `execute-diagram` works with virtual files.
+- **Wrappers**: a Tauri project for a desktop program (`main/desktop`) and additions for an iPad app
+  (`main/ios`). The desktop program was started on Linux only; the iPad app was never built.
+
+### Fixed
+- Double tap on an element: the browser sent mouse events to the editor that had just opened, which
+  took the focus from the text field.
+- Tab bars in dialogs collapsed above long content.
+
+### Known limits
+- Tested in Chromium with mouse and touch emulation, not in Safari and not on a real iPad.
+- The code export writes the file routines as plain calls and type definitions as comments.
+
 ## [3.32.35-web.11] – 2026-11-23 (corresponds to Structorizer 3.32-35)
 
 Second pass over the maintainer's 7 points after a detailed code review of web.10, plus an iPad

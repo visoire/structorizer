@@ -355,7 +355,6 @@ export const actions = {
   },
 
   // ---------------------------------------------------------------- Debug / Help
-  planned: () => notify(t()('plannedNote')),
   executor: () => {
     const ex = useExecStore.getState();
     if (!ex.open) ex.setOpen(true);

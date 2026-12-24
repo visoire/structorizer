@@ -45,7 +45,7 @@ Status values:
 | #530 | Conversion from string to int | open | **Done (web.7)**: `strToInt`, `strToDouble`, `strToBool`, `intToStr`, `doubleToStr` built-ins |
 | #714 | TRY element improvements | partly (empty finally hidden) | **Done (web.7)**: display and full `try`/`catch`/`finally` executor semantics |
 | #916 | C operator mode consistently in the editor | open | **Planned (P2)**: display option for operators (Unicode / C style) |
-| #1000 | "Karel the Robot" controller | open | **Planned (P3)** together with Turtleizer as optional controller |
+| #1000 | "Karel the Robot" controller | open | **Done (web.12)**: second diagram controller next to the Turtleizer |
 
 ## 3. Code export (Phase 2/3, generators written fresh from the AST, D-15)
 

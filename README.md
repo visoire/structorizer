@@ -14,7 +14,7 @@ current browser, including Safari on iPad (desktop issue
   resources. Both builds enforce this with a Content Security Policy (`connect-src 'none'`).
 - **Compatible**: reads and writes the `.nsd` files of Structorizer Desktop 3.32.
 
-Version **3.32-35** (web build `3.32.35-web.11`) · **[Live Web App (GitHub Pages)](https://visoire.github.io/structorizer/)** · **[Single-File Edition](https://visoire.github.io/structorizer/structorizer-single.html)** · [Documentation](https://visoire.github.io/structorizer/docs/) · [Changelog](CHANGELOG.md) ·
+Version **3.32-35** (web build `3.32.35-web.12`) · **[Live Web App (GitHub Pages)](https://visoire.github.io/structorizer/)** · **[Single-File Edition](https://visoire.github.io/structorizer/structorizer-single.html)** · [Documentation](https://visoire.github.io/structorizer/docs/) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
 <p align="center">
@@ -47,11 +47,12 @@ Both are in the [releases](https://github.com/visoire/Structorizer/releases). Ho
 - Preferences: 13 UI languages (English default, plus German, French, Dutch, Luxembourgish, Spanish, Portuguese (Brazil), Italian, Simplified & Traditional Chinese, Czech, Russian, Polish — loaded lazily per chunk), light/dark/system, view options, parser keywords,
   **fonts** for the interface and for diagrams/exports (any installed font), export colours
 - Design in the style of the Craft apps (GridCraft, WordCraft), touch friendly
-- **Executor & Debugger**: resizable and dockable (`Bottom`, `Top`, `Left`, `Right`) step-by-step and continuous execution (`Ctrl+R`) with variable watch (editable while paused), breakpoints (`Ctrl+B`), call stack, multi-diagram subroutine calls, and runtime coverage/execution count overlay. Coverage counts add up over several runs until **Reset**; "smart" record initializers such as `Date{2026, 11, 23}`.
+- **Executor & Debugger**: resizable and dockable (`Bottom`, `Top`, `Left`, `Right`) step-by-step and continuous execution (`Ctrl+R`) with variable watch (editable while paused), breakpoints (`Ctrl+B`), call stack, multi-diagram subroutine calls, break triggers, file routines on files kept in the browser, Karel the Robot, and seven run data overlays (coverage, counts, operations). Coverage counts add up over several runs until **Reset**; "smart" record initializers such as `Date{2026, 11, 23}`.
 - **Turtleizer Studio** (`Ctrl+Shift+R`): draggable, resizable, or dockable turtle graphics studio supporting `forward`, `backward`, `left`, `right`, `penUp`/`penDown`, `gotoXY`, `setPenColor`, `setPenWidth`, `circle`/`arc`, `home`, `writeTurtle`, pan/zoom, coordinate grid, and SVG/PNG export (plus Python/Java/C# code export `#1237`)
-- **Static Analyser & Content Assist**: `A01`–`A09` static diagram checks (`F3`) with canvas warning triangles, interactive Side Panel findings list, and live autocomplete chips (`Tab` completion) inside the Element Editor
-- **2D Arranger Surface & `.arr`/`.arrz` Archives**: free-form 2D Arranger board (`Ctrl+Shift+A`) with draggable/pinnable diagram cards and pure-TypeScript `.arrz` / `.arr` import and export; arrangement groups (an `.arrz`/`.arr` opens as group; assign, rename, dissolve, save a group as `.arrz`; group frames on the board)
-- **iPadOS, Apple Pencil & Magic Keyboard**: W3C Pointer Events Level 3 (`pressure`, `twist`, spherical/cartesian tilt), M2+ Apple Pencil hover preview, `TouchArbitrator` palm rejection (`LoneFingerHold`), 2-finger tap Undo / 3-finger tap Redo, OwlLuna-style `InkDish` radial tool palette at the Pencil tip, `VisualViewport` virtual keyboard adaptation, Magic Keyboard `⌥1..⌥-` / `⌘9` shortcuts, an Add to Home Screen guide for Safari on iPad (Help menu, shown once in a Safari tab), and Capacitor native wrapper config ([docs/ipados-native-guide.md](docs/ipados-native-guide.md))
+- **Static Analyser & Content Assist**: all checks of the desktop version (`A01`–`A32`, `F3`), each switchable, two guided tours, with canvas warning triangles, interactive Side Panel findings list, and live autocomplete chips (`Tab` completion) inside the Element Editor
+- **2D Arranger Surface & `.arr`/`.arrz` Archives**: free-form 2D Arranger board (`Ctrl+Shift+A`) with draggable/pinnable diagram cards and pure-TypeScript `.arrz` / `.arr` import and export; arrangement groups (an `.arrz`/`.arr` opens as group; assign, rename, dissolve, save a group as `.arrz`; several groups per diagram; selection, dependency arrows, board as PNG/SVG/print)
+- **iPadOS, Apple Pencil & Magic Keyboard**: W3C Pointer Events Level 3 (`pressure`, `twist`, spherical/cartesian tilt), M2+ Apple Pencil hover preview, `TouchArbitrator` palm rejection (`LoneFingerHold`), hold for the menu, hold and move to drag, 2-finger tap Undo / 3-finger tap Redo, OwlLuna-style `InkDish` radial tool palette at the Pencil tip, `VisualViewport` virtual keyboard adaptation, Magic Keyboard `⌥1..⌥-` / `⌘9` shortcuts, an Add to Home Screen guide for Safari on iPad (Help menu, shown once in a Safari tab), and Capacitor native wrapper config ([docs/ipados-native-guide.md](docs/ipados-native-guide.md))
+- **Editor**: Edit subroutine (`Ctrl+Enter`), Outsource with parameters and results, Hide declarations, DIN 66261, line breaking; **Translator** for the interface texts
 - **PWA**: installable offline web app with precache service worker (`sw.js`)
 - Documentation page with the Structorizer User Guide (PDF)
 - MCP server for AI assistants (`main/mcp`, `21` tools over `stdio` and Streamable HTTP `--http <port>`)
@@ -89,7 +90,8 @@ on the documentation page, put `structorizer_user_guide_3.32-35.pdf` from the
 ```bash
 cd main/mcp
 npm install
-npm test                                        # builds and runs the end-to-end check
+npm test                                        # builds and runs the end-to-end checks
+node dist/cli.js export -x python -o out/ diagram.nsd   # batch export
 node dist/cli.js mcp --root /path/to/diagrams
 claude mcp add structorizer -- node /path/to/main/mcp/dist/cli.js mcp --root /path/to/diagrams
 ```
@@ -110,6 +112,7 @@ Tools (`21` tools, all annotated, plus MCP resources & prompts): `list-commands`
 | `main/web/packaging` | hosting files for the release packages |
 | `main/web/tests` | unit tests and fixtures |
 | `main/mcp` | CLI and MCP server |
+| `main/desktop`, `main/ios` | projects for a desktop program (Tauri) and an iPad app (Capacitor), no finished packages yet |
 | `scripts` | release and packaging scripts |
 | `docs/` | source analysis, file format, language & executor specs, layout spec, decisions, iPadOS guide |
 | `assets/` | application icons and icon source (`original.psd`, `hicolor`) |

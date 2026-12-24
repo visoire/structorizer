@@ -49,9 +49,9 @@
             <li>All element types of Structorizer Desktop 3.32: instruction, IF, CASE, FOR, WHILE, REPEAT, endless loop, call, exit (jump), parallel section and try-catch.</li>
             <li>Programs, subroutines and includable diagrams, several open at once (<a href="#arranger">Arranger index &amp; 2D board</a>, <code>.arrz</code> and <code>.arr</code> archives).</li>
             <li>Opens and saves the <code>.nsd</code> files of Structorizer Desktop, so teachers and pupils can switch between both.</li>
-            <li><strong>Executor &amp; Debugger</strong> (<kbd>Ctrl</kbd>+<kbd>R</kbd>): step-by-step and continuous execution with editable variable watch, breakpoints (<kbd>Ctrl</kbd>+<kbd>B</kbd>), call stack, subroutine calls and coverage overlay. With <em>Coverage</em> on, the execution counts add up over several runs; <em>Reset</em> next to it (or <em>Debug</em> menu) clears them.</li>
-            <li><strong>Turtleizer Studio</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>): interactive turtle graphics with pan/zoom, coordinate grid, dockable or floating window, and SVG/PNG export.</li>
-            <li><strong>Static Analyser &amp; Content Assist</strong> (<kbd>F3</kbd>): live <code>A01</code>–<code>A09</code> diagram checks, warning triangles on the canvas, and <kbd>Tab</kbd> autocomplete chips in the editor.</li>
+            <li><strong>Executor &amp; Debugger</strong> (<kbd>Ctrl</kbd>+<kbd>R</kbd>): step-by-step and continuous execution with editable variable watch, breakpoints (<kbd>Ctrl</kbd>+<kbd>B</kbd>, with a pass number: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd>), call stack, subroutine calls and run data overlays. The file routines (<code>fileOpen</code> ...) work on files kept in this browser (<em>Files</em> button). With <em>Coverage</em> on, the execution counts add up over several runs; <em>Reset</em> next to it (or <em>Debug</em> menu) clears them.</li>
+            <li><strong>Turtleizer Studio</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>): interactive turtle graphics with pan/zoom, coordinate grid, dockable or floating window, and SVG/PNG export. <strong>Karel the Robot</strong> (<em>Debug</em> menu) is a second controller for first programs.</li>
+            <li><strong>Static Analyser &amp; Content Assist</strong> (<kbd>F3</kbd>): live diagram checks <code>A01</code>–<code>A32</code> like the desktop version, two guided tours, a dialog to switch each check, warning triangles on the canvas, and <kbd>Tab</kbd> autocomplete chips in the editor.</li>
             <li>Pictures as PNG, PNG (multiple), EMF, PDF and SVG, and printing.</li>
             <li>A live <a href="#code-export">Code preview</a> and code export to Python, Java, JavaScript, C, C++, C#, Pascal, PHP and Bash (including Turtleizer code translation).</li>
             <li>Find and replace, contiguous multi-selection (<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd>), branch head colours, transmute, outsource, collapse, disable, undo and redo.</li>
@@ -59,7 +59,7 @@
             <li>21 tools for AI assistants through the <a href="#mcp">MCP server</a> (over <code>stdio</code> and Streamable HTTP).</li>
           </ul>
           <h2 id="not-yet">Not yet included</h2>
-          <p>Source code import (converting existing Python/C/Java/Pascal files into diagrams) and LaTeX StrukTeX export are listed on the <a href="#roadmap">roadmap</a>.</p>
+          <p>Source code import (converting existing Python/C/Java/Pascal files into diagrams) and LaTeX StrukTeX export are not possible yet, nor are record declarations in the exported code. They are listed on the <a href="#roadmap">roadmap</a>.</p>
         </article>
 
         <article data-page="getting-started" data-group="Start here" data-title="Getting started" data-lead="Your first diagram in two minutes.">
@@ -75,7 +75,19 @@
           <h2 id="examples">Examples</h2>
           <p><em>File › Examples</em> contains a temperature table, a diagram with every element type, the recursive <code>hilbert</code> subroutine from the desktop samples, and the <code>CoffeeProtocol</code> easter egg.</p>
           <h2 id="ipad">On the iPad</h2>
-          <p>Open the address in Safari and choose <em>Share › Add to Home Screen</em> (Structorizer shows these steps once in a Safari tab; <em>Help › Add to Home Screen (iPad) ...</em> shows them again). The Home Screen app runs full screen and offline, but has its own storage: save diagrams as <code>.nsd</code> files first and open them there. Tap selects, double tap edits, a long press opens the context menu, and long press plus moving drags an element to a new place. Pinch to zoom.</p>
+          <p>Open the address in Safari and choose <em>Share › Add to Home Screen</em> (Structorizer shows these steps once in a Safari tab; <em>Help › Add to Home Screen (iPad) ...</em> shows them again). The Home Screen app runs full screen and offline, but has its own storage: save diagrams as <code>.nsd</code> files first and open them there. </p>
+          <table>
+            <thead><tr><th>Gesture</th><th>Effect</th></tr></thead>
+            <tbody>
+              <tr><td>Tap, double tap</td><td>select, edit</td></tr>
+              <tr><td>Hold</td><td>menu with the element icons for inserting and all commands</td></tr>
+              <tr><td>Hold and move</td><td>drag the element to a new place (the Pencil drags without holding)</td></tr>
+              <tr><td><em>Select up to ...</em> in the menu, then tap</td><td>select several neighbouring elements</td></tr>
+              <tr><td>Two fingers</td><td>zoom and scroll</td></tr>
+              <tr><td>Tap with two or three fingers</td><td>undo, redo</td></tr>
+              <tr><td>Hold a toolbar button</td><td>shows its name</td></tr>
+            </tbody>
+          </table>
         </article>
 
         <article data-page="editor" data-group="Start here" data-title="The editor" data-lead="Menus, toolbar, side panel and status bar.">
@@ -91,9 +103,9 @@
           <h2 id="editing">Editing elements &amp; Content Assist</h2>
           <p>Double-click an element or press <kbd>Enter</kbd> to open the element editor: text, comment, one of the ten desktop colours and "disabled". As you type, <strong>Content Assist</strong> chips suggest diagram variables, open subroutines, keywords and built-in/Turtleizer functions (press <kbd>Tab</kbd> or tap a chip to insert). Live static analysis warnings are shown directly below the text field.</p>
           <p>Hold <kbd>Shift</kbd> with <kbd>↑</kbd>/<kbd>↓</kbd> or tap with <kbd>Shift</kbd> to select a contiguous range of elements. Tap a branch header triangle of an IF or CASE element to colour individual branch headers.</p>
-          <p><em>Diagram › Transmute</em> (<kbd>Ctrl</kbd>+<kbd>T</kbd>) merges multiple selected instructions into one, splits a multi-line instruction into single ones, or changes instruction ⇄ call ⇄ exit and WHILE ⇄ REPEAT. <em>Diagram › Outsource</em> moves the selected element(s) into a new subroutine and replaces them with a call.</p>
+          <p><em>Diagram › Transmute</em> (<kbd>Ctrl</kbd>+<kbd>T</kbd>) merges multiple selected instructions into one, splits a multi-line instruction into single ones, or changes instruction ⇄ call ⇄ exit and WHILE ⇄ REPEAT. <em>Diagram › Outsource</em> moves the selected element(s) into a new subroutine and replaces them with a call; it proposes name, parameters and results. <em>Edit subroutine</em> (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) opens the diagram a call refers to, or creates it. <em>Edit › (Re-)break text lines</em> wraps long texts at a chosen length.</p>
           <h2 id="view-options">View options</h2>
-          <p>The <em>View</em> menu has the desktop switches: show comments, comments plus texts, switch text/comments, highlight variables (<kbd>F4</kbd>), analyse structogram (<kbd>F3</kbd>), show operators in C style, and the 2D Arranger board (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>). With <em>show comments</em> on, resting the pointer on a commented element or the diagram frame shows its comment in a pop-up.</p>
+          <p>The <em>View</em> menu has the desktop switches: show comments, comments plus texts, switch text/comments, highlight variables (<kbd>F4</kbd>), analyse structogram (<kbd>F3</kbd>), show operators in C style, hide declarations, DIN 66261, and the 2D Arranger board (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>). With <em>show comments</em> on, resting the pointer on a commented element or the diagram frame shows its comment in a pop-up.</p>
         </article>
 
         <article data-page="elements" data-group="Start here" data-title="Elements and syntax" data-lead="The element types and the text you write into them.">
@@ -161,8 +173,8 @@
 
         <article data-page="arranger" data-group="Files and export" data-title="Arranger &amp; .arrz archives" data-lead="Several diagrams at once: index list, 2D board and portable .arrz archives.">
           <p>The <em>Arranger index</em> tab lists all open diagrams, grouped into main programs, subroutines (with their number of parameters) and includables, followed by the live <em>Analyser</em> findings list (<kbd>F3</kbd>). Click a name to edit that diagram, the × closes it. A dot marks unsaved changes.</p>
-          <p><strong>Groups</strong>: an opened <code>.arrz</code> or <code>.arr</code> becomes a group named after the file. The folder button of a diagram (or <em>Group ...</em> above the list) puts it into a group, a new one or none. When groups exist the index lists the diagrams by group; each group can be collapsed, saved as <code>.arrz</code>, renamed or dissolved (its diagrams stay open). The board draws a frame around each group, and <em>Auto-layout grid</em> keeps every group in its own block.</p>
-          <p>Click <em>Arranger board</em> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>) to switch to the interactive 2D surface where all open diagrams appear as movable, pinnable cards. Export or open portable <code>.arrz</code> archives (ZIP containing <code>.nsd</code> files and <code>.arr</code> coordinates) via <em>File › Export › Arrangement (.arrz)</em> or <em>File › Open</em>.</p>
+          <p><strong>Groups</strong>: an opened <code>.arrz</code> or <code>.arr</code> becomes a group named after the file. The folder button of a diagram (or <em>Group ...</em> above the list) puts it into one or several groups, a new one or none. When groups exist the index lists the diagrams by group; each group can be collapsed, saved as <code>.arrz</code>, renamed or dissolved (its diagrams stay open). The board draws a frame around each group, and <em>Auto-layout grid</em> keeps every group in its own block.</p>
+          <p>Click <em>Arranger board</em> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>) to switch to the interactive 2D surface where all open diagrams appear as movable, pinnable cards. Select several with <kbd>Shift</kbd> or <kbd>Ctrl</kbd> and a click, or with <em>Select several</em> on a touch screen; <kbd>Ctrl</kbd>+<kbd>G</kbd> groups them. Hold a card for its menu, tap a group label to select the group. Arrows show which diagram calls (solid) or includes (dashed) another one. <em>File › Export</em> saves or prints the board as a picture. Export or open portable <code>.arrz</code> archives (ZIP containing <code>.nsd</code> files and <code>.arr</code> coordinates) via <em>File › Export › Arrangement (.arrz)</em> or <em>File › Open</em>.</p>
           <p>Subroutines in the index are resolved automatically by the Executor and Code preview, and includable diagrams named in a diagram's include list are executed/exported first.</p>
         </article>
 
@@ -172,6 +184,7 @@
             <li><strong>View</strong>: the switches of the View menu (comments, variable highlighting, C operators, static analyser warnings) plus <strong>Side panel position</strong> (<em>Right</em> / <em>Left</em>) and <strong>Executor panel position</strong> (<em>Bottom</em> / <em>Top</em> / <em>Left</em> / <em>Right</em>).</li>
             <li><strong>Code export</strong>: favourite language, involve called subroutines.</li>
             <li><strong>Parser keywords</strong>: the keywords of the current diagram (<code>INPUT</code>, <code>for</code>, <code>to</code>, <code>while</code> ...), optionally as the default for new diagrams.</li>
+            <li><strong>Translator</strong> (<em>File › Translator</em>): change the texts of the interface, try them out and export them as a contribution.</li>
             <li><strong>Data</strong>: save preferences to a file, load them on another computer, reset them, or delete all data stored in this browser.</li>
           </ul>
           <h2 id="theme">Light and dark mode</h2>
@@ -193,6 +206,8 @@
               <tr><td>Select neighbour / extend range</td><td>arrow keys / <kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td></tr>
               <tr><td>Transmute, outsource, disable</td><td><kbd>Ctrl</kbd>+<kbd>T</kbd>, <kbd>Ctrl</kbd>+<kbd>F11</kbd>, <kbd>Ctrl</kbd>+<kbd>7</kbd></td></tr>
               <tr><td>Executor, Turtleizer, Breakpoint</td><td><kbd>Ctrl</kbd>+<kbd>R</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+              <tr><td>Edit subroutine, break trigger</td><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd>, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd></td></tr>
+              <tr><td>Group the selected diagrams (board)</td><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
               <tr><td>Collapse, expand</td><td>Numpad <kbd>−</kbd> / <kbd>+</kbd></td></tr>
               <tr><td>New, open, save, save as, save all</td><td><kbd>Ctrl</kbd>+<kbd>N</kbd> <kbd>O</kbd> <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
               <tr><td>PNG, print, find</td><td><kbd>Ctrl</kbd>+<kbd>E</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd></td></tr>
@@ -232,8 +247,8 @@ node dist/cli.js mcp --root "C:\Users\me\Documents\Diagrams"</code></pre>
               <tr><td><code>list-diagrams</code></td><td>lists the <code>.nsd</code> files under the root folder</td></tr>
               <tr><td><code>read-diagram</code></td><td>reads a diagram as an outline, JSON tree or single element subtree</td></tr>
               <tr><td><code>diagram-info</code></td><td>header, parameters, variables, includes, counts and warning summary</td></tr>
-              <tr><td><code>validate-diagram</code>, <code>analyse-diagram</code></td><td>structural validation and static analysis (<code>A01</code>–<code>A09</code>)</td></tr>
-              <tr><td><code>execute-diagram</code></td><td>runs a diagram headlessly with inputs/arguments, returning outputs, variables, coverage and Turtleizer segments</td></tr>
+              <tr><td><code>validate-diagram</code>, <code>analyse-diagram</code></td><td>structural validation and static analysis (<code>A01</code>–<code>A32</code>)</td></tr>
+              <tr><td><code>execute-diagram</code></td><td>runs a diagram headlessly with inputs, arguments and virtual files, returning outputs, written files, variables, coverage and Turtleizer segments</td></tr>
               <tr><td><code>find-in-diagrams</code>, <code>replace-in-diagram</code></td><td>searches across <code>.nsd</code> files or replaces text in a diagram</td></tr>
               <tr><td><code>create-diagram</code>, <code>update-diagram</code></td><td>creates a diagram or updates header, signature, type, frame, includes and metadata</td></tr>
               <tr><td><code>add-element</code>, <code>update-element</code></td><td>inserts or updates an element's text, comment, colour, disabled or collapsed state</td></tr>

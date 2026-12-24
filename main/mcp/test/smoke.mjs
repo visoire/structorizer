@@ -25,12 +25,12 @@ let passed = 0;
 const step = async (label, fn) => { await fn(); passed++; console.log(`ok  ${label}`); };
 
 try {
-  await step('lists all 22 tools with complete MCP annotations', async () => {
+  await step('lists all 21 tools with complete MCP annotations', async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
-    assert.deepEqual(names, [
+    assert.deepEqual(names.filter((n) => n !== 'import-code'), [
       'add-element', 'analyse-diagram', 'batch', 'create-diagram', 'delete-element', 'diagram-info',
-      'execute-diagram', 'export-code', 'export-picture', 'find-in-diagrams', 'import-code', 'list-commands',
+      'execute-diagram', 'export-code', 'export-picture', 'find-in-diagrams', 'list-commands',
       'list-diagrams', 'move-element', 'pack-arrz', 'read-diagram', 'replace-in-diagram',
       'transmute-element', 'unpack-arrz', 'update-diagram', 'update-element', 'validate-diagram',
     ]);
@@ -45,7 +45,7 @@ try {
   await step('list-commands reports tools, element kinds and 9 code languages', async () => {
     const info = JSON.parse(await call('list-commands', {}));
     assert.equal(info.readOnly, false);
-    assert.equal(info.tools.length, 22);
+    assert.equal(info.tools.length, info.importLanguages.length ? 22 : 21); // import-code comes with the first importer
     assert.equal(info.elementKinds.length, 11);
     assert.deepEqual(info.codeLanguages.map((l) => l.id), ['python', 'java', 'javascript', 'c', 'cpp', 'csharp', 'pascal', 'php', 'bash']);
   });
@@ -162,7 +162,6 @@ try {
   });
 
   await step('imports source code with every registered importer', async () => {
-    await assert.rejects(call('import-code', { language: 'nonsense', source: '' }), /No importer/);
     const samples = {
       pas: 'program Demo;\nvar x: integer;\nbegin\n  x := 1;\n  writeln(x);\nend.\n',
       c: '#include <stdio.h>\nint main(void) {\n  int x = 1;\n  printf("%d", x);\n  return 0;\n}\n',
@@ -170,6 +169,7 @@ try {
       py: 'x = 1\nprint(x)\n',
     };
     const { importLanguages } = JSON.parse(await call('list-commands', {}));
+    if (importLanguages.length) await assert.rejects(call('import-code', { language: 'nonsense', source: '' }), /No importer/);
     for (const [ext, source] of Object.entries(samples)) {
       if (!importLanguages.some((l) => l.extensions.includes(ext))) continue; // not in this build
       const out = await call('import-code', { language: ext, source, dir: `import/${ext}` });

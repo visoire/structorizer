@@ -22,6 +22,8 @@ By building **Structorizer Web** as a zero-dependency, client-side TypeScript ap
 
 `main/web/capacitor.config.json` is pre-configured for packaging Structorizer into a native iPadOS `.ipa`.
 
+**State: no signed build exists, and nothing has been compiled or tested on Apple hardware.** The files in `main/ios` (see its README) replace the manual steps below: run `node ../ios/prepare.mjs ios` after `npx cap add ios`. It adds the file types to `Info.plist` and the `SceneDelegate.swift` that opens and saves files in place (the plist alone only starts the app). Use Capacitor 8.7.2. `main/ios/ipados-build.workflow.yml` is a GitHub Actions template; a signed build needs the four `IOS_*` secrets named there, and an unsigned `.ipa` cannot be installed directly.
+
 ### Build Steps (on macOS with Xcode 16+)
 ```bash
 cd main/web
@@ -29,7 +31,7 @@ npm install
 npm run build
 
 # Install Capacitor iOS platform (first time only)
-npm install -D @capacitor/cli @capacitor/core @capacitor/ios
+npm install -D @capacitor/cli@8.7.2 @capacitor/core@8.7.2 @capacitor/ios@8.7.2
 npx cap add ios
 
 # Sync built web assets into the Xcode project and open Xcode
@@ -106,6 +108,7 @@ Add the following `UTExportedTypeDeclarations` and `CFBundleDocumentTypes` to `i
 | **Apple Pencil USB-C Fallback** | Synthesizes dynamic velocity-based pressure when hardware reports flat `pressure: 0.5`. |
 | **Spherical ⇄ Cartesian Tilt Math** | Bidirectional W3C Pointer Events Level 3 `tiltX`/`tiltY` ⇄ `altitudeAngle`/`azimuthAngle` conversion (`TiltMathConverter`). |
 | **Palm Rejection (`TouchArbitrator`)** | Rejects stray palm touches while `pen` is active or within 500 ms of stylus lift (`LoneFingerHold` state machine). |
+| **Tap and hold (finger or Pencil)** | After 400 ms the menu opens with the element icons; moving on without lifting closes it and drags the element. Holding a toolbar button shows its name (`HoldTip.tsx`). |
 | **Procreate Multi-Touch Gestures** | **Two-finger tap** triggers Undo; **three-finger tap** triggers Redo. |
 | **Magic Keyboard Shortcuts** | `⌥1`..`⌥0`, `⌥-` insert all 11 element kinds (since iPad Magic Keyboard lacks `F5`–`F12`), `⌘9` fits diagram to window, `⌘K` opens the radial InkDish, `Shift+↑/↓` selects a contiguous element range. |
 | **Dynamic On-Screen Keyboard Avoidance** | Tracks `window.visualViewport` and updates `--kb-inset` so modals and editors never hide behind the floating/docked iPad keyboard. |
