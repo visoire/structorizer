@@ -5,7 +5,7 @@ import { DEFAULT_COLORS, findById, updateElement, walk, type DiagramType, type E
 import { analyseDiagram, diagramVariables, parseSignature } from '../core/lang';
 import { useTranslator, type TKey } from '../i18n';
 import { useStore } from '../store/diagramStore';
-import { usePrefs } from '../store/prefsStore';
+import { useCheckOptions, usePrefs } from '../store/prefsStore';
 
 const HINTS: Partial<Record<ElementKind, TKey>> = {
   instruction: 'hintInstruction', case: 'hintCase', parallel: 'hintParallel', try: 'hintTry',
@@ -120,12 +120,13 @@ function ElementForm({ el, isNew }: { el: Element; isNew: boolean }) {
     });
   };
 
+  const checkOptions = useCheckOptions();
   const liveFindings = useMemo(() => {
     if (!analyserOn || el.kind === 'forever' || el.kind === 'parallel') return [];
     const draft = updateElement(diagram, el.id, { text: toLines(text), disabled });
     const pool = [draft, ...docs.map((d) => d.diagram)];
-    return analyseDiagram(draft, pool).filter((f) => f.elementId === el.id);
-  }, [analyserOn, diagram, docs, el.id, el.kind, text, disabled]);
+    return analyseDiagram(draft, pool, checkOptions).filter((f) => f.elementId === el.id);
+  }, [analyserOn, checkOptions, diagram, docs, el.id, el.kind, text, disabled]);
 
   const close = () => useStore.getState().closeEditor(isNew);
   const ok = () => {

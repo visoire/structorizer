@@ -232,8 +232,8 @@ export function createStructorizerMcpServer(ws: Workspace): McpServer {
   });
 
   server.registerTool('analyse-diagram', toolCfg('analyse-diagram', {
-    title: 'Analyse diagram (static analyser A01-A09)',
-    description: 'Runs full static analysis (A01 empty text, A02 uninitialized variables, A03 loop counter modification, A04 endless loops, A05 constant reassignment, A06 unparseable FOR, A07 empty branches/missing CASE discriminator, A08 missing function return, A09 missing subroutines/includables).',
+    title: 'Analyse diagram (static analyser A01-A32)',
+    description: 'Runs full static analysis (A01 empty text, A02 uninitialized variables, A03 loop counter modification, A04 endless loops, A05 constant reassignment, A06 unparseable FOR, A07 empty branches/missing CASE discriminator, A08 missing function return, A09 missing subroutines/includables, A10-A14 names, A15-A19 syntax, A20/A21 jumps and parallel threads, A22 header, A23 types, A24-A26 CASE, A29 includes).',
     inputSchema: { path: z.string() },
     annotations: ro('Analyse diagram'),
   }), async ({ path }) => {

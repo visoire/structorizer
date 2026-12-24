@@ -4,10 +4,12 @@
 import type { Diagram, Element, For } from '../model/types';
 import { slotsOf, walk } from '../model/tree';
 import {
-  calledRoutine, caseInfo, classifyLine, forInfo, parseSignature, resultVariable,
+  calledRoutine, caseInfo, forInfo, parseSignature, resultVariable,
 } from './analyze';
-import { getElementAst, type Expr, type LValue } from './parser';
-import { isTurtleRoutine } from '../exec/turtle';
+import { getElementAst, type Expr, type LValue, type StmtNode } from './parser';
+import { FILE_ROUTINES } from '../exec/files';
+import { isControllerRoutine } from '../exec/controllers';
+import { isCheckOn, structuralChecks, type CheckOptions } from './checks';
 
 export type FindingSeverity = 'error' | 'warning' | 'hint';
 
@@ -25,6 +27,7 @@ const BUILTIN_FUNCS = new Set([
   'pos', 'copy', 'substring', 'ord', 'chr', 'strtoint', 'int', 'parseint', 'strtodouble',
   'strtofloat', 'float', 'parsedouble', 'strtobool', 'inttostr', 'doubletostr', 'str', 'tostring',
   'isarray', 'ischar', 'isbool', 'isnumber', 'isstring',
+  'signum', 'split', 'insert', 'delete', 'strcmp', 'copyarray', ...FILE_ROUTINES,
 ]);
 
 function rootVarOfLValue(lv: LValue): string {
@@ -126,7 +129,18 @@ function hasJumpOutInSeq(seq: Element[], k: Diagram['keywords']): boolean {
 /**
  * Run static analysis on a diagram (and optional workspace pool) returning findings keyed by `elementId`.
  */
-export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFinding[] {
+export function analyseDiagram(d: Diagram, pool: Diagram[] = [], options: CheckOptions = {}): AnalyserFinding[] {
+  const seen = new Set<string>();
+  return [...flowChecks(d, pool), ...structuralChecks(d, pool, options)].filter((f) => {
+    const key = `${f.code} ${f.elementId} ${f.message}`;
+    if (seen.has(key) || !isCheckOn(f.code, options)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Checks A01 to A09: variables, constants, loops and routine calls in the order of the elements. */
+function flowChecks(d: Diagram, pool: Diagram[]): AnalyserFinding[] {
   const findings: AnalyserFinding[] = [];
   const k = d.keywords;
   const sig = parseSignature(d);
@@ -140,6 +154,10 @@ export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFindin
   if (d.diagramType === 'sub') {
     for (const p of sig.params) initialized.add(p.name);
   }
+  const defineEnum = (st: Extract<StmtNode, { t: 'enumdef' }>) => {
+    typeNames.add(st.name);
+    for (const i of st.items) { initialized.add(i.name); consts.add(i.name); }
+  };
 
   // Include variables/constants/types from included diagrams in the pool
   for (const incName of d.includeList) {
@@ -166,6 +184,8 @@ export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFindin
             });
           } else if (st.t === 'typedef') {
             typeNames.add(st.name);
+          } else if (st.t === 'enumdef') {
+            defineEnum(st);
           }
         }
       });
@@ -190,6 +210,7 @@ export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFindin
   };
 
   let hasReturnOrResult = false;
+  let returns = false;
   const resVar = d.diagramType === 'sub' ? resultVariable(d, sig.name) : null;
   if (resVar) hasReturnOrResult = true;
 
@@ -217,6 +238,8 @@ export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFindin
         for (const st of ast.stmts) {
           if (st.t === 'typedef') {
             typeNames.add(st.name);
+          } else if (st.t === 'enumdef') {
+            defineEnum(st);
           } else if (st.t === 'decl') {
             for (const name of st.names) {
               initialized.add(name);
@@ -274,6 +297,7 @@ export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFindin
             if (st.expr) {
               checkReadVars(st.expr, el.id);
               hasReturnOrResult = true;
+              returns = true;
             }
           } else if (st.t === 'exit' || st.t === 'throw') {
             if (st.expr) checkReadVars(st.expr, el.id);
@@ -300,7 +324,7 @@ export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFindin
             if (
               c &&
               !BUILTIN_FUNCS.has(c.name.toLowerCase()) &&
-              !isTurtleRoutine(c.name) &&
+              !isControllerRoutine(c.name, c.argc) &&
               !pool.some((p) => p.diagramType === 'sub' && eq(parseSignature(p).name, c.name))
             ) {
               findings.push({
@@ -420,15 +444,20 @@ export function analyseDiagram(d: Diagram, pool: Diagram[] = []): AnalyserFindin
       }
     }
 
-    if ( classifyLine(raw, k).t === 'assign' ) {
-      // already handled
-    }
   };
 
   for (const child of d.children) {
     visitElement(child, []);
   }
 
+  if (resVar && returns) {
+    findings.push({
+      code: 'A08',
+      severity: 'warning',
+      elementId: d.id,
+      message: `Your function seems to use several competitive return mechanisms: "${resVar}" and "${k.preReturn.trim()}".`,
+    });
+  }
   if (d.diagramType === 'sub' && sig.result !== undefined && !hasReturnOrResult && d.children.length > 0) {
     findings.push({
       code: 'A08',

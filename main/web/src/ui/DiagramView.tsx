@@ -10,7 +10,7 @@ import { sceneToSvg } from '../core/render/svg';
 import { selectedIds, useStore, type Selection } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
 import { useTranslator, type TKey } from '../i18n';
-import { resolvedTheme, usePrefs } from '../store/prefsStore';
+import { resolvedTheme, useCheckOptions, usePrefs } from '../store/prefsStore';
 import { actions } from './actions';
 import { measure, viewLayoutOptions } from './exporters';
 import { Icon, KindIcon } from './icons';
@@ -84,16 +84,17 @@ export function DiagramView() {
   const engine = useMemo(() => createLayoutEngine(measure(), viewLayoutOptions()), [optKey]);
   const scene: Scene = useMemo(() => engine.layout(diagram), [engine, diagram]);
   const pool = useMemo(() => [diagram, ...docs.map((d) => d.diagram)], [diagram, docs]);
+  const checkOptions = useCheckOptions();
   const findingsByEl = useMemo(() => {
     const map = new Map<string, string[]>();
-    if (!prefs.analyserWarnings) return map;
-    for (const f of analyseDiagram(diagram, pool)) {
+    if (!prefs.analyserWarnings || !prefs.analyserMarks) return map;
+    for (const f of analyseDiagram(diagram, pool, checkOptions)) {
       const list = map.get(f.elementId) ?? [];
       list.push(`[${f.code}] ${f.message}`);
       map.set(f.elementId, list);
     }
     return map;
-  }, [prefs.analyserWarnings, diagram, pool]);
+  }, [prefs.analyserWarnings, prefs.analyserMarks, checkOptions, diagram, pool]);
   const [sysDark, setSysDark] = useState(() => resolvedTheme('system') === 'dark');
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');

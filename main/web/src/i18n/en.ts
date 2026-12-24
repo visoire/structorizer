@@ -121,6 +121,55 @@ export const en = {
   installNotNow: 'Not now',
   installNever: 'Do not show again',
   installMenu: 'Add to Home Screen (iPad) ...',
+  // Analyser preferences (texts of the desktop dialog)
+  analyserPrefs: 'Analyser ...', analyserMarks: 'Draw warning sign in affected elements',
+  'chkTab.algorithmic': 'Algorithmic', 'chkTab.syntax': 'General syntax', 'chkTab.naming': 'Naming / conventions', 'chkTab.tutoring': 'Hints / tutoring',
+  'chk.A01': 'Check for elements without text.',
+  'chk.A02': 'Check for non-initialized variables.',
+  'chk.A03': 'Check for modified loop variable.',
+  'chk.A04': 'Check for endless loop (as far as detectable!).',
+  'chk.A05': 'Check for possible violations of constants.',
+  'chk.A06': 'Check for consistency of FOR loop parameters.',
+  'chk.A07': 'Check for incorrect use of the IF-statement.',
+  'chk.A08': 'Check if, in case of a function, it returns a result.',
+  'chk.A09': 'Check for inappropriate subroutine CALLs.',
+  'chk.A10': 'Check for valid identifiers.',
+  'chk.A11': "Check that identifiers don't differ only by upper/lower case.",
+  'chk.A12': 'Check if an identifier might collide with reserved words.',
+  'chk.A13': 'Discourage use of mistakable variable names «I», «l», and «O».',
+  'chk.A14': 'Check that the program / sub name is not equal to any other identifier.',
+  'chk.A15': 'Check for assignment in conditions.',
+  'chk.A16': 'Check for mixed-type multiple-line instructions.',
+  'chk.A17': 'Check for assignment errors.',
+  'chk.A18': 'Check variable declaration and initialisation syntax.',
+  'chk.A19': 'Check that brackets are balanced and correctly nested.',
+  'chk.A20': 'Check for incorrect JUMP element usage and unreachable elements.',
+  'chk.A21': 'Check for inconsistency risks in PARALLEL sections.',
+  'chk.A22': 'Check that a subroutine header has a parameter list.',
+  'chk.A23': 'Check type definitions and record component access.',
+  'chk.A24': 'Check that CASE selector items are integer constants.',
+  'chk.A25': 'Check that CASE selector lists are disjoint.',
+  'chk.A26': 'Check that the CASE choice value is not of a structured type.',
+  'chk.A27': 'Check if an identifier might collide with diagram controller routines.',
+  'chk.A28': 'Warn on usage of pixel-rounding Turtleizer procedures «fd», «bk».',
+  'chk.A29': 'Check against faulty diagram includes.',
+  'chk.A30': 'Check for UPPERCASE variable names. (LUX/MEN)',
+  'chk.A31': 'Check for UPPERCASE program / sub name. (LUX/MEN)',
+  'chk.A32': 'Check for standardized parameter name. (LUX/MEN)',
+  'chk.A33': 'Recommendations for first program instructions.',
+  'chk.A34': 'Short "hello world" tour.',
+  // --- export options (web.12) ---
+
+  // --- import (web.12) ---
+
+  // --- editor and view (web.12) ---
+
+  // --- arranger (web.12) ---
+
+  // --- translator and tools (web.12) ---
+
+  // --- touch (web.12) ---
+
   // executor additions (web.12)
   breakTrigger: 'Specify break trigger ...', breakTriggerCount: 'Stop at pass number',
   breakTriggerHint: 'The run stops when the element is reached for this number of times. 0 stops every time.',

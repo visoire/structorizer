@@ -773,6 +773,8 @@ details.attributes summary { cursor: default; font-weight: 600; font-size: 12px;
   padding: 1px 4px; border-radius: 3px; background: rgba(220, 38, 38, 0.14); color: #dc2626; flex-shrink: 0;
 }
 .analyser-item.hint .analyser-code { background: rgba(37, 99, 235, 0.14); color: var(--app); }
+.analyser-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.check-list { display: grid; gap: 2px; }
 .analyser-msg { line-height: 1.35; }
 
 .assist-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // User preferences, stored only in this browser (localStorage). Desktop: Preferences menu + View toggles.
+import { useMemo } from 'react';
 import { create } from 'zustand';
+import { isCheckOn } from '../core/lang/checks';
 import { DEFAULT_KAREL_WORLD } from '../core/exec/karel';
 import type { LangId } from '../core/gen/generators';
 import { DEFAULT_KEYWORDS, type Keywords } from '../core/model';
@@ -23,6 +25,12 @@ export interface Prefs {
   switchTextComments: boolean;
   commentsPlusText: boolean;
   analyserWarnings: boolean;
+  /** Analyser checks that differ from their default (code -> on/off). */
+  analyserChecks: Record<string, boolean>;
+  /** Draw warning triangles in the diagram. */
+  analyserMarks: boolean;
+  /** Progress of the hello-world tour (Analyser check A34). */
+  tourStep: number;
   // side panel (Arranger index / Code preview) & Executor layout
   panelOpen: boolean;
   panelTab: PanelTab;
@@ -68,6 +76,9 @@ export const DEFAULT_PREFS: Prefs = {
   switchTextComments: false,
   commentsPlusText: false,
   analyserWarnings: true,
+  analyserChecks: {},
+  analyserMarks: true,
+  tourStep: 1,
   panelOpen: true,
   panelTab: 'code',
   panelWidth: 380,
@@ -163,6 +174,19 @@ usePrefs.subscribe((s) => {
     localStorage.setItem(KEY, JSON.stringify(out));
   } catch { /* ignore */ }
 });
+
+/** Analyser settings in the form `analyseDiagram` takes. */
+export const useCheckOptions = () => {
+  const checks = usePrefs((p) => p.analyserChecks);
+  const tourStep = usePrefs((p) => p.tourStep);
+  return useMemo(() => ({ checks, tourStep }), [checks, tourStep]);
+};
+
+/** The user did what step `n` of the hello-world tour asks for. */
+export function tourDone(n: number): void {
+  const p = usePrefs.getState();
+  if (isCheckOn('A34', { checks: p.analyserChecks }) && p.tourStep === n) p.set({ tourStep: n + 1 });
+}
 
 /** Effective theme for the system setting. */
 export function resolvedTheme(t: Theme): 'light' | 'dark' {

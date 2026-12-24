@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readNsd } from '../src/core/io';
-import { generateCode, LANGUAGES, type LangId } from '../src/core/gen/generators';
+import { generateCode, LANGUAGES } from '../src/core/gen/generators';
 import { classifyLine, forInfo, parseSignature } from '../src/core/lang/analyze';
-import { translateExpr } from '../src/core/gen/expr';
+import { translateExpr, type CoreLangId } from '../src/core/gen/expr';
 import { DEFAULT_KEYWORDS, createDiagram, createElement, insertAt } from '../src/core/model';
 import type { For } from '../src/core/model';
 
 const fixture = (name: string) => readNsd(readFileSync(resolve(process.cwd(), 'tests/fixtures', name), 'utf8')).diagram;
-const ex = (e: string, lang: LangId) => translateExpr(e, { lang, imports: new Set() });
+const ex = (e: string, lang: CoreLangId) => translateExpr(e, { lang, imports: new Set() });
 
 describe('analysis', () => {
   it('classifies instruction lines', () => {

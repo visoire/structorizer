@@ -5,7 +5,7 @@ import { generateCode, LANGUAGES, type LangId } from '../core/gen/generators';
 import { analyseDiagram, parseSignature } from '../core/lang';
 import { useTranslator } from '../i18n';
 import { useStore } from '../store/diagramStore';
-import { usePrefs } from '../store/prefsStore';
+import { useCheckOptions, usePrefs } from '../store/prefsStore';
 import { actions } from './actions';
 import { STRUCTORIZER_VERSION } from './exporters';
 
@@ -74,9 +74,10 @@ function ArrangerIndex() {
   const t = useTranslator(p.lang);
   const docs = s.allDocs();
   const pool = useMemo(() => docs.map((d) => d.diagram), [docs]);
+  const checkOptions = useCheckOptions();
   const findings = useMemo(
-    () => (p.analyserWarnings ? analyseDiagram(s.diagram, pool) : []),
-    [p.analyserWarnings, s.diagram, pool],
+    () => (p.analyserWarnings ? analyseDiagram(s.diagram, pool, checkOptions) : []),
+    [p.analyserWarnings, s.diagram, pool, checkOptions],
   );
   const groups: { label: string; type: 'program' | 'sub' | 'includable' }[] = [
     { label: t('mainPrograms'), type: 'program' },
@@ -175,7 +176,10 @@ function ArrangerIndex() {
       })}
       {p.analyserWarnings && (
         <section className="arr-group analyser-section">
-          <h3>{t('analyser')} ({findings.length})</h3>
+          <div className="analyser-head">
+            <h3>{t('analyser')} ({findings.length})</h3>
+            <button type="button" className="btn small" onClick={() => s.setDialog('analyser')}>{t('m.prefs')}</button>
+          </div>
           {findings.length === 0 ? (
             <p className="hint small">{t('analyserNone')}</p>
           ) : (

@@ -169,6 +169,7 @@ export function useMenus(): Menu[] {
       label: t('m.prefs'),
       items: [
         { label: t('prefsDialog'), action: actions.prefs },
+        { label: t('analyserPrefs'), action: () => s.setDialog('analyser') },
         { label: t('language'), items: LANGS.map((l) => ({
           label: l.name, checked: p.lang === l.id, action: () => p.set({ lang: l.id }),
         })) },

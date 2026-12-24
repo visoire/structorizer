@@ -2,7 +2,8 @@
 // Smaller dialogs of the Debug, Preferences and File menus.
 import { useState } from 'react';
 import { findById } from '../core/model';
-import { useTranslator } from '../i18n';
+import { CHECKS, isCheckOn, type CheckGroup } from '../core/lang/checks';
+import { useTranslator, type TKey } from '../i18n';
 import { useStore } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
 import { browserFs, useFiles } from '../store/fileStore';
@@ -71,6 +72,40 @@ export function FilesDialog() {
       )}
       <div className="row-actions">
         <button type="button" className="btn" onClick={() => void add()}>{t('import')} ...</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Preferences > Analyser ...: switches every check on or off (desktop AnalyserPreferences). */
+export function AnalyserDialog() {
+  const s = useStore();
+  const p = usePrefs();
+  const t = useTranslator(p.lang);
+  const [tab, setTab] = useState<CheckGroup>('algorithmic');
+  const toggle = (code: string) => {
+    const on = !isCheckOn(code, { checks: p.analyserChecks });
+    p.set({ analyserChecks: { ...p.analyserChecks, [code]: on }, ...(code === 'A34' && on ? { tourStep: 1 } : {}) });
+  };
+  return (
+    <Modal title={bare(t('analyserPrefs'))} onClose={() => s.setDialog(null)} cancelLabel={t('close')} wide>
+      <label className="check"><input type="checkbox" checked={p.analyserWarnings} onChange={() => p.toggle('analyserWarnings')} /> {t('analyseStructogram')}</label>
+      <label className="check"><input type="checkbox" checked={p.analyserMarks} onChange={() => p.toggle('analyserMarks')} /> {t('analyserMarks')}</label>
+      <div className="tabs" role="tablist">
+        {(['algorithmic', 'syntax', 'naming', 'tutoring'] as const).map((g) => (
+          <button key={g} type="button" role="tab" aria-selected={tab === g} onClick={() => setTab(g)}>{t(`chkTab.${g}`)}</button>
+        ))}
+      </div>
+      <div className="check-list">
+        {CHECKS.filter((x) => x.group === tab).map((x) => (
+          <label key={x.code} className="check">
+            <input type="checkbox" checked={isCheckOn(x.code, { checks: p.analyserChecks })} onChange={() => toggle(x.code)} />
+            <span className="analyser-code">{x.code}</span> {t(`chk.${x.code}` as TKey)}
+          </label>
+        ))}
+      </div>
+      <div className="row-actions">
+        <button type="button" className="btn" onClick={() => p.set({ analyserChecks: {} })}>{t('prefsReset')}</button>
       </div>
     </Modal>
   );

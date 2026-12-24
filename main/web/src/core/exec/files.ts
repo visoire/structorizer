@@ -35,13 +35,16 @@ type Handle =
 
 export type FileValue = number | boolean | string | null | FileValue[];
 
-const FILE_ROUTINES: Record<string, number> = {
+const FILE_ARITY: Record<string, number> = {
   fileopen: 1, filecreate: 1, fileappend: 1, fileclose: 1, fileeof: 1,
   fileread: 1, filereadchar: 1, filereadint: 1, filereaddouble: 1, filereadline: 1,
   filewrite: 2, filewriteline: 2,
 };
 
-export const isFileRoutine = (name: string): boolean => name.trim().toLowerCase() in FILE_ROUTINES;
+/** Names of the file routines in lower case. */
+export const FILE_ROUTINES: readonly string[] = Object.keys(FILE_ARITY);
+
+export const isFileRoutine = (name: string): boolean => name.trim().toLowerCase() in FILE_ARITY;
 
 /** Open files of one execution. Handles count from 1 and are never reused, as on the desktop. */
 export class FileTable {
@@ -50,7 +53,7 @@ export class FileTable {
 
   call(rawName: string, args: unknown[], format: (v: unknown) => string): FileValue {
     const name = rawName.trim().toLowerCase();
-    if (args.length < FILE_ROUTINES[name]) throw new Error(`${rawName}() needs ${FILE_ROUTINES[name]} argument(s)`);
+    if (args.length < FILE_ARITY[name]) throw new Error(`${rawName}() needs ${FILE_ARITY[name]} argument(s)`);
     switch (name) {
       case 'fileopen': {
         const text = this.fs.read(String(args[0]));

@@ -6,7 +6,7 @@ import type { LangId } from '../core/gen/generators';
 import { translator } from '../i18n';
 import { selectedIds, useStore } from '../store/diagramStore';
 import { useExecStore } from '../store/execStore';
-import { usePrefs } from '../store/prefsStore';
+import { tourDone, usePrefs } from '../store/prefsStore';
 import {
   copyPngToClipboard, exportArrFile, exportArrzFile, exportCode, exportEmf, exportPdf, exportPng, exportPngMulti, exportSvg, moveSaveHandle,
   pickFile, printDiagram, readArrFile, readArrzFile, readFile, saveDiagram, savePrefsFile, type RecentFile,
@@ -157,7 +157,7 @@ export const actions = {
   save: async (saveAs = false) => {
     const s = st();
     const name = await guard(() => saveDiagram(s.diagram, keyOf(s.activeId), saveAs));
-    if (name) { st().markSaved(name); notify(`${t()('saved')}: ${name}`, 'success'); }
+    if (name) { st().markSaved(name); tourDone(2); notify(`${t()('saved')}: ${name}`, 'success'); }
   },
 
   saveAll: async () => {
@@ -196,6 +196,7 @@ export const actions = {
       else if (kind === 'svg') exportSvg(d);
       else if (kind === 'emf') exportEmf(d);
       else if (kind === 'pdf') await exportPdf(d);
+      tourDone(4);
       notify(`${t()('exported')}: ${kind.toUpperCase()}`, 'success');
     });
   },
@@ -209,6 +210,7 @@ export const actions = {
     const l = lang ?? usePrefs.getState().codeLang;
     void guard(() => {
       exportCode(st().diagram, l, pool());
+      tourDone(3);
       notify(`${t()('exported')}: ${l.toUpperCase()}`, 'success');
     });
   },

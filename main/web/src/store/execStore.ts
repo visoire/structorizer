@@ -8,7 +8,7 @@ import {
 import { walk } from '../core/model/tree';
 import { useStore } from './diagramStore';
 import { browserFs } from './fileStore';
-import { usePrefs } from './prefsStore';
+import { tourDone, usePrefs } from './prefsStore';
 
 export type ExecStatus = 'idle' | 'running' | 'paused' | 'waitingInput' | 'done' | 'error';
 
@@ -269,6 +269,7 @@ export const useExecStore = create<ExecStoreState>((set, get) => {
       }
       pausedAtStep = false;
       passes.clear();
+      tourDone(1);
       abort();
       execState.karel = createKarelState(usePrefs.getState().karelWorld);
       activeGen = executeDiagram(ds.diagram, { pool, args, state: execState, fs: browserFs });

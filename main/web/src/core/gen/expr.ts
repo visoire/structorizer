@@ -3,10 +3,16 @@
 import { tokenize, type Tok } from '../lang/lexer';
 import { parseExpr } from '../lang/parser';
 
-export type LangId = 'python' | 'java' | 'javascript' | 'c' | 'cpp' | 'csharp' | 'pascal' | 'php' | 'bash';
+/** Languages whose expressions are translated here. */
+export type CoreLangId = 'python' | 'java' | 'javascript' | 'c' | 'cpp' | 'csharp' | 'pascal' | 'php' | 'bash';
+/** Languages with a generator file of their own (extra.ts) that translates expressions itself. */
+export type ExtraLangId =
+  | 'oberon' | 'perl' | 'ksh' | 'basic' | 'cobol' | 'arm-gnu' | 'arm-keil'
+  | 'strukTeX' | 'algorithmicx' | 'algorithmic' | 'algorithm2e' | 'pseudocode' | 'pap66' | 'pap82';
+export type LangId = CoreLangId | ExtraLangId;
 
 export interface ExprCtx {
-  lang: LangId;
+  lang: CoreLangId;
   imports: Set<string>;
   /** element type hint for Java / C# array literals */
   arrayType?: string;
@@ -67,7 +73,7 @@ function translateRecord(typeName: string, inner: Tok[], ctx: ExprCtx): string {
 type Tpl = (a: string[]) => string;
 const fn = (name: string): Tpl => (a) => `${name}(${a.join(', ')})`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const math = (n: string): Record<LangId, Tpl> => ({
+const math = (n: string): Record<CoreLangId, Tpl> => ({
   python: (a) => `math.${n}(${a.join(', ')})`,
   java: fn(`Math.${n}`), javascript: fn(`Math.${n}`),
   c: fn(n), cpp: fn(`std::${n}`),
@@ -76,7 +82,7 @@ const math = (n: string): Record<LangId, Tpl> => ({
   php: fn(n), bash: fn(n),
 });
 
-const BUILTINS: Record<string, Record<LangId, Tpl>> = {
+const BUILTINS: Record<string, Record<CoreLangId, Tpl>> = {
   sqrt: math('sqrt'), sin: math('sin'), cos: math('cos'), tan: math('tan'), exp: math('exp'), log: math('log'),
   floor: math('floor'), ceil: math('ceil'), pow: math('pow'),
   abs: { python: fn('abs'), java: fn('Math.abs'), javascript: fn('Math.abs'), c: fn('abs'), cpp: fn('std::abs'), csharp: fn('Math.Abs'), pascal: fn('abs'), php: fn('abs'), bash: (a) => `(${a[0]} < 0 ? -(${a[0]}) : ${a[0]})` },
@@ -134,7 +140,7 @@ const BUILTINS: Record<string, Record<LangId, Tpl>> = {
   writeturtle: turtleFn('write', 'writeTurtle'),
 };
 
-function turtleFn(pyName: string, javaName: string): Record<LangId, Tpl> {
+function turtleFn(pyName: string, javaName: string): Record<CoreLangId, Tpl> {
   return {
     python: fn(`turtle.${pyName}`),
     java: fn(`Turtleizer.${javaName}`),
