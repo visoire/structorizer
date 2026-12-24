@@ -25,12 +25,12 @@ let passed = 0;
 const step = async (label, fn) => { await fn(); passed++; console.log(`ok  ${label}`); };
 
 try {
-  await step('lists all 21 tools with complete MCP annotations', async () => {
+  await step('lists all 22 tools with complete MCP annotations', async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
     assert.deepEqual(names, [
       'add-element', 'analyse-diagram', 'batch', 'create-diagram', 'delete-element', 'diagram-info',
-      'execute-diagram', 'export-code', 'export-picture', 'find-in-diagrams', 'list-commands',
+      'execute-diagram', 'export-code', 'export-picture', 'find-in-diagrams', 'import-code', 'list-commands',
       'list-diagrams', 'move-element', 'pack-arrz', 'read-diagram', 'replace-in-diagram',
       'transmute-element', 'unpack-arrz', 'update-diagram', 'update-element', 'validate-diagram',
     ]);
@@ -45,7 +45,7 @@ try {
   await step('list-commands reports tools, element kinds and 9 code languages', async () => {
     const info = JSON.parse(await call('list-commands', {}));
     assert.equal(info.readOnly, false);
-    assert.equal(info.tools.length, 21);
+    assert.equal(info.tools.length, 22);
     assert.equal(info.elementKinds.length, 11);
     assert.deepEqual(info.codeLanguages.map((l) => l.id), ['python', 'java', 'javascript', 'c', 'cpp', 'csharp', 'pascal', 'php', 'bash']);
   });
@@ -145,6 +145,37 @@ try {
     const unpackOut = JSON.parse(await call('unpack-arrz', { path: 'demo/bundle.arrz', outDir: 'demo/unpacked' }));
     assert.equal(unpackOut.extracted.length, 2);
     assert.ok(existsSync(path.join(root, 'demo', 'unpacked', 'caller.nsd')));
+  });
+
+  await step('runs the file routines on virtual files', async () => {
+    await call('create-diagram', {
+      path: 'files/copy.nsd', name: 'CopyNumbers',
+      elements: [
+        { kind: 'instruction', text: ['src <- fileOpen("in.txt")', 'dst <- fileCreate("out.txt")'] },
+        { kind: 'while', text: 'not fileEOF(src)', body: [{ kind: 'instruction', text: ['n <- fileReadInt(src)', 'fileWriteLine(dst, n * 2)'] }] },
+        { kind: 'instruction', text: ['fileClose(src)', 'fileClose(dst)'] },
+      ],
+    });
+    const out = JSON.parse(await call('execute-diagram', { path: 'files/copy.nsd', files: { 'in.txt': '1 2\n30\n' } }));
+    assert.deepEqual(out.files, { 'out.txt': '2\n4\n60\n' });
+    assert.equal(existsSync(path.join(root, 'out.txt')), false);
+  });
+
+  await step('imports source code with every registered importer', async () => {
+    await assert.rejects(call('import-code', { language: 'nonsense', source: '' }), /No importer/);
+    const samples = {
+      pas: 'program Demo;\nvar x: integer;\nbegin\n  x := 1;\n  writeln(x);\nend.\n',
+      c: '#include <stdio.h>\nint main(void) {\n  int x = 1;\n  printf("%d", x);\n  return 0;\n}\n',
+      java: 'public class Demo {\n  public static void main(String[] args) {\n    int x = 1;\n    System.out.println(x);\n  }\n}\n',
+      py: 'x = 1\nprint(x)\n',
+    };
+    const { importLanguages } = JSON.parse(await call('list-commands', {}));
+    for (const [ext, source] of Object.entries(samples)) {
+      if (!importLanguages.some((l) => l.extensions.includes(ext))) continue; // not in this build
+      const out = await call('import-code', { language: ext, source, dir: `import/${ext}` });
+      assert.match(out, /"saved": \[\s*"import\/\w+\/\w+\.nsd"/, ext);
+      await assert.rejects(call('import-code', { language: ext, source, dir: `import/${ext}` }), /exists/);
+    }
   });
 
   await step('exports code across Python, Java, C, C# and Pascal with workspace subroutines', async () => {

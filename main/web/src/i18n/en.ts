@@ -173,6 +173,14 @@ export const en = {
   moreActions: 'More ...',
 
   // --- translator and tools (web.12) ---
+  translator: 'Translator ...', trNew: 'New language ...',
+  trHint: 'Changes are kept in this browser. To contribute a translation, export the language file and send it to the project.',
+  trLive: 'Use my changes in the program', trLiveNew: 'Show this language in place of English',
+  trAll: 'All', trOpen: 'Untranslated', trChanged: 'Changed',
+  trCode: 'Language code, for example sv or pt-br', trName: 'Name of the language',
+  trExport: 'Export language file', trReset: 'Discard my changes',
+  trEmpty: 'Not saved: the text is empty.', trPlaceholder: 'Not saved: menu mnemonics with an at sign or ampersand are not used here.',
+  trDots: 'Not saved: the text must end with ...', trImported: 'Texts imported', trSkipped: 'skipped', trBadFile: 'This is no translation file.',
 
   // --- touch (web.12) ---
 

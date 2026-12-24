@@ -13,7 +13,7 @@ export function KarelPanel() {
   const ex = useExecStore();
   const p = usePrefs();
   const t = useTranslator(p.lang);
-  const [pos, setPos] = useState({ x: 24, y: Math.max(70, window.innerHeight - 430) });
+  const [pos, setPos] = useState({ x: 24, y: 120 });
   const [text, setText] = useState<string | null>(null);
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
   if (!ex.karelOpen) return null;

@@ -20,6 +20,7 @@ import { bindVisualViewport } from './ipad';
 import { useInstallTip } from './InstallTip';
 import { KarelPanel } from './KarelPanel';
 import { MenuBar } from './MenuBar';
+import { bindNativeFiles } from './nativeBridge';
 import { SidePanel } from './SidePanel';
 
 const KINDS: ElementKind[] = ['instruction', 'alternative', 'case', 'for', 'while', 'repeat', 'forever', 'call', 'jump', 'parallel', 'try'];
@@ -139,6 +140,9 @@ export function App() {
       window.removeEventListener('drop', drop);
     };
   }, []);
+
+  // files opened from the system in the desktop and iPad wrappers (after the session is restored)
+  useEffect(() => (restored ? bindNativeFiles((files) => void actions.openFiles(files, true)) : undefined), [restored]);
 
   // ---------- toast auto-hide
   useEffect(() => {
