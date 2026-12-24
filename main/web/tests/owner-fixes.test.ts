@@ -91,13 +91,13 @@ describe('owner report 2026-11-23', () => {
       { diagram: { ...createDiagram('sub'), text: ['f(x)'] }, x: 10, y: 10, fileName: 'f.nsd' },
       { diagram: { ...createDiagram('sub'), text: ['g(y)'] }, x: 300, y: 10, fileName: 'g.nsd' },
     ], 'Library');
-    const inGroup = () => st().allDocs().filter((d) => st().groups[d.id] === 'Library').map((d) => d.fileName).sort();
+    const inGroup = () => st().allDocs().filter((d) => st().groups[d.id]?.includes('Library')).map((d) => d.fileName).sort();
     expect(inGroup()).toEqual(['f.nsd', 'g.nsd']);
     st().renameGroup('Library', 'Lib');
-    expect(Object.values(st().groups)).toEqual(['Lib', 'Lib']);
-    const saved = st().allDocs().map((d) => ({ diagram: d.diagram, fileName: d.fileName, group: st().groups[d.id] }));
+    expect(Object.values(st().groups)).toEqual([['Lib'], ['Lib']]);
+    const saved = st().allDocs().map((d) => ({ diagram: d.diagram, fileName: d.fileName, groups: st().groups[d.id] }));
     st().restoreSession(saved, 0);
-    expect(st().allDocs().filter((d) => st().groups[d.id] === 'Lib')).toHaveLength(2);
+    expect(st().allDocs().filter((d) => st().groups[d.id]?.includes('Lib'))).toHaveLength(2);
     st().dissolveGroup('Lib');
     expect(st().groups).toEqual({});
     expect(st().allDocs()).toHaveLength(3);

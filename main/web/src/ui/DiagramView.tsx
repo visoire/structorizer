@@ -3,7 +3,7 @@
 // Touch: hold opens the menu, hold and move drags the element, two fingers zoom and scroll.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createLayoutEngine, dropGap, hitBranchHead, hitTest, type Gap, type Hit, type Scene } from '../core/layout';
-import { analyseDiagram, parseSignature } from '../core/lang';
+import { analyseDiagram } from '../core/lang';
 import { DEFAULT_COLORS, findById, type Diagram, type ElementKind } from '../core/model';
 import { isInside, sameRef } from '../core/model/tree';
 import { runMarks } from '../core/exec';
@@ -13,6 +13,7 @@ import { useExecStore } from '../store/execStore';
 import { useTranslator, type TKey } from '../i18n';
 import { resolvedTheme, useCheckOptions, usePrefs } from '../store/prefsStore';
 import { actions } from './actions';
+import { ArrangerBoard } from './ArrangerBoard';
 import { measure, viewLayoutOptions } from './exporters';
 import { Icon, KindIcon } from './icons';
 import { DishGeometry, getCoalescedPoints, HardwareFeatureDetector, TouchArbitrator } from './ipad';
@@ -48,15 +49,6 @@ export function commentTipLines(h: Hit | null, d: Diagram, showComments: boolean
   if (!switched) return clean(comment);
   const text = h.t === 'el' ? findById(d, h.id)?.el.text ?? [] : d.text;
   return clean(text);
-}
-
-const versions = new WeakMap<Diagram, number>();
-let versionSeq = 0;
-/** A number per diagram object (diagrams are immutable: an edit makes a new object). */
-function diagramVersion(d: Diagram): number {
-  let v = versions.get(d);
-  if (v === undefined) { v = ++versionSeq; versions.set(d, v); }
-  return v;
 }
 
 function selectionOf(hit: Hit | null): Selection {
@@ -753,118 +745,6 @@ function QuickDish({ point }: { point: { x: number; y: number } }) {
           <button type="button" className="tool" title={t('delete')} aria-label={t('delete')} disabled={!hasEl}
             onClick={() => { close(); actions.remove(); }}><Icon name="delete" /></button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Interactive 2D Arranger Board (Phase 3b):
- * Displays all open diagrams as movable, pinnable cards on a free-form surface with .arrz/.arr export.
- */
-function ArrangerBoard({ engine, dark }: { engine: ReturnType<typeof createLayoutEngine>; dark: boolean }) {
-  const s = useStore();
-  const t = useTranslator(usePrefs((p) => p.lang));
-  const docs = s.allDocs();
-  const dragRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
-
-  // one frame per arrangement group around its cards (desktop Group.draw), measured after layout
-  const canvasRef = useRef<HTMLDivElement>(null);
-  // measure again only when a card moves, changes its group or its diagram (not on every render)
-  const layoutKey = docs.map((d) => `${d.id}:${d.x}:${d.y}:${s.groups[d.id] ?? ''}:${diagramVersion(d.diagram)}`).join('|');
-  const [frames, setFrames] = useState<{ name: string; x: number; y: number; w: number; h: number }[]>([]);
-  useLayoutEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const box = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
-    canvas.querySelectorAll<HTMLElement>('.arr-card[data-group]').forEach((el) => {
-      const g = el.dataset.group!;
-      const b = box.get(g) ?? { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-      b.x0 = Math.min(b.x0, el.offsetLeft); b.y0 = Math.min(b.y0, el.offsetTop);
-      b.x1 = Math.max(b.x1, el.offsetLeft + el.offsetWidth); b.y1 = Math.max(b.y1, el.offsetTop + el.offsetHeight);
-      box.set(g, b);
-    });
-    const PAD = 12;
-    const next = [...box].map(([name, b]) => {
-      const x = Math.max(0, b.x0 - PAD), y = Math.max(0, b.y0 - PAD - 18);
-      return { name, x, y, w: b.x1 + PAD - x, h: b.y1 + PAD - y };
-    });
-    setFrames((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-  }, [layoutKey, dark]);
-
-  return (
-    <div
-      className="arranger-board-wrap"
-      onPointerMove={(e) => {
-        const dr = dragRef.current;
-        if (!dr) return;
-        s.moveDocCard(dr.id, dr.origX + (e.clientX - dr.startX), dr.origY + (e.clientY - dr.startY));
-      }}
-      onPointerUp={() => { dragRef.current = null; }}
-      onPointerCancel={() => { dragRef.current = null; }}
-    >
-      <div className="arranger-board-toolbar">
-        <strong>{t('arrangerBoard')} ({docs.length})</strong>
-        <button type="button" className="btn small" onClick={actions.newDiagram}>+ {t('newDiagram')}</button>
-        <button type="button" className="btn small" onClick={() => void actions.open()}>{t('open')}</button>
-        <button type="button" className="btn small" onClick={s.autoLayoutDocs}>{t('autoLayout')}</button>
-        <button type="button" className="btn small" onClick={actions.exportArrz}>.arrz</button>
-        <button type="button" className="btn small" onClick={actions.exportArr}>.arr</button>
-        <button type="button" className="btn small primary" onClick={() => s.setViewMode('editor')}>{t('backToEditor')}</button>
-      </div>
-      <div className="arranger-board-canvas" ref={canvasRef}>
-        {frames.map((f) => (
-          <div key={'grp-' + f.name} className="arr-group-frame" style={{ left: f.x, top: f.y, width: f.w, height: f.h }} aria-hidden="true">
-            <span>{f.name}</span>
-          </div>
-        ))}
-        {docs.map((doc) => {
-          const sig = parseSignature(doc.diagram);
-          const sc = engine.layout(doc.diagram);
-          const scale = Math.min(0.75, Math.max(0.35, 260 / Math.max(sc.width, 1)));
-          const svg = sceneToSvg(sc, { scale, theme: dark ? 'dark' : 'light' });
-          const x = doc.x ?? 32;
-          const y = doc.y ?? 32;
-          return (
-            <div
-              key={doc.id}
-              className={'arr-card' + (doc.active ? ' active' : '') + (doc.pinned ? ' pinned' : '')}
-              data-group={s.groups[doc.id]}
-              style={{ left: x, top: y }}
-              onClick={() => s.switchDoc(doc.id)}
-              onDoubleClick={() => { s.switchDoc(doc.id); s.setViewMode('editor'); }}
-            >
-              <div
-                className="arr-card-head"
-                onPointerDown={(e) => {
-                  if (doc.pinned) return;
-                  e.stopPropagation();
-                  dragRef.current = { id: doc.id, startX: e.clientX, startY: e.clientY, origX: x, origY: y };
-                }}
-              >
-                <span className={'arr-icon ' + doc.diagram.diagramType} aria-hidden="true" />
-                <span className="arr-card-title">{sig.name}{doc.dirty ? ' •' : ''}</span>
-                <button
-                  type="button"
-                  className="btn small"
-                  title={doc.pinned ? t('pinned') : t('pin')}
-                  onClick={(e) => { e.stopPropagation(); s.togglePinDoc(doc.id); }}
-                >
-                  {doc.pinned ? t('pinned') : t('pin')}
-                </button>
-                <button
-                  type="button"
-                  className="btn small"
-                  title={t('edit')}
-                  onClick={(e) => { e.stopPropagation(); s.switchDoc(doc.id); s.setViewMode('editor'); }}
-                >
-                  {t('edit').replace(/\s*\.\.\.$/, '')}
-                </button>
-              </div>
-              <div className="arr-card-body" dangerouslySetInnerHTML={{ __html: svg }} />
-            </div>
-          );
-        })}
       </div>
     </div>
   );

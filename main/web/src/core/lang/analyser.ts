@@ -20,7 +20,7 @@ export interface AnalyserFinding {
   message: string;
 }
 
-const BUILTIN_FUNCS = new Set([
+export const BUILTIN_FUNCS = new Set([
   'abs', 'sgn', 'sqrt', 'sqr', 'pow', 'exp', 'log', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
   'toradians', 'todegrees', 'floor', 'ceil', 'round', 'min', 'max', 'random', 'randomize',
   'inc', 'dec', 'length', 'len', 'count', 'lowercase', 'tolower', 'uppercase', 'toupper', 'trim',
